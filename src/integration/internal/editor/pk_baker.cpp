@@ -43,7 +43,8 @@ PKBakeContext::~PKBakeContext() {
 	PK_SAFE_DELETE(bake_resource_fontmetrics_handler);
 	PK_SAFE_DELETE(bake_resource_vectorfield_handler);
 	PK_SAFE_DELETE(bake_context);
-	PK_SAFE_DELETE(bake_fs_controller);
+	// Not owned: this is File::DefaultFileSystem(), destroyed by CPKKernel::Shutdown()
+	bake_fs_controller = nullptr;
 	PK_SAFE_DELETE(bake_resource_manager);
 }
 

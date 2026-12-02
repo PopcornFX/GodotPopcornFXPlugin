@@ -487,19 +487,19 @@ void PKManager::_add_setting_ifn(Variant::Type p_type, const String &p_name, Pro
 }
 
 void PKManager::_update_settings() {
-#if TOOLS_ENABLED
 	// Runtime
 	_add_setting_ifn(Variant::INT, "popcornfx/runtime/default_emitter_transform_mode", PROPERTY_HINT_ENUM, "Global,Local", 0, true, false);
 	_add_setting_ifn(Variant::INT, "popcornfx/runtime/max_audio_sources_count_per_clip", PROPERTY_HINT_RANGE, "0, 64", 8, false, false);
+	// 2D
+	_add_setting_ifn(Variant::FLOAT, "popcornfx/2d/unit_pixel_size", PROPERTY_HINT_NONE, "", 100, true, false);
+	// Internal
+	_add_setting_ifn(Variant::STRING, "popcornfx/internal/source_pack_root", PROPERTY_HINT_NONE, "", "", false, true);
+#if TOOLS_ENABLED
 	// Editor
 	_add_setting_ifn(Variant::STRING, "popcornfx/editor/source_pack", PROPERTY_HINT_FILE, "*.pkproj", "res://", true, false);
 	_add_setting_ifn(Variant::BOOL, "popcornfx/editor/debug_baked_effects", PROPERTY_HINT_NONE, "", false, true, false);
-	// 2D
-	_add_setting_ifn(Variant::FLOAT, "popcornfx/2d/unit_pixel_size", PROPERTY_HINT_NONE, "", 100, true, false);
 	// Export
 	_add_setting_ifn(Variant::BOOL, "popcornfx/export/raw_export_dependencies", PROPERTY_HINT_NONE, "", true, false, false);
-	// Internal
-	_add_setting_ifn(Variant::STRING, "popcornfx/internal/source_pack_root", PROPERTY_HINT_NONE, "", "", false, true);
 #endif
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	PKPlugin *pkfx_plugin = PKPlugin::get_singleton();

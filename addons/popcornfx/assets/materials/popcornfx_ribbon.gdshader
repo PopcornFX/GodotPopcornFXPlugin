@@ -63,7 +63,7 @@ void vertex() {
 	else {
 		uint vpp_half = in_vpp / 2u - 1u;
 		particle_id = min(in_tubes_planes_offset + (uint(VERTEX_ID) - (in_tubes_planes_offset * 4u)) / in_vpp +
-						clamp(uint(VERTEX_ID) % in_vpp - vpp_half, 0, 1), in_total_particle_count - 1u);
+						clamp(uint(VERTEX_ID) % in_vpp - vpp_half, 0u, 1u), in_total_particle_count - 1u);
 	}
 
 #ifdef PK_HAS_ATLAS

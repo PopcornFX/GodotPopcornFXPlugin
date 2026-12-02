@@ -92,9 +92,7 @@ void PKAttributeList::set_emitter(Node *p_emitter) {
 }
 
 void PKAttributeList::set_attribute_samplers(TypedArray<PKAttributeSampler> p_attribute_samplers) {
-	if (!PKGD_VERIFY(effect.is_valid() && effect->get_effect() != nullptr)) {
-		return;
-	}
+	ERR_FAIL_COND_MSG(effect.is_null() || effect->get_effect() == nullptr, "Can't set attribute samplers: the PopcornFX effect of this attribute list is missing or failed to load.");
 	for (int i = 0; i < attribute_samplers.size(); i++) {
 		_disconnect_attribute_sampler(i, attribute_samplers[i]);
 	}

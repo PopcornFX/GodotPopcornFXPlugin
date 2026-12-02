@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "pk_register_types.h"
 
+#include "godot_cpp/classes/audio_server.hpp"
 #include "godot_cpp/classes/engine.hpp"
 #include "godot_cpp/classes/resource_loader.hpp"
 #include "godot_cpp/classes/resource_saver.hpp"
@@ -92,8 +93,26 @@ void initialize_popcornfx_module(ModuleInitializationLevel p_level) {
 #endif // TOOLS_ENABLED
 }
 
+// AudioServer is finished after we're uninstalled. Unregister our effects to avoid an exit crash.
+static void remove_popcornfx_bus_effects() {
+	AudioServer *audio_server = AudioServer::get_singleton();
+	if (audio_server == nullptr) {
+		return;
+	}
+	for (int bus = 0; bus < audio_server->get_bus_count(); ++bus) {
+		for (int fx = audio_server->get_bus_effect_count(bus) - 1; fx >= 0; --fx) {
+			const Ref<AudioEffect> effect = audio_server->get_bus_effect(bus, fx);
+			if (effect.is_valid() && effect->is_class(PKAudioEffectCapture::get_class_static())) {
+				audio_server->remove_bus_effect(bus, fx);
+			}
+		}
+	}
+}
+
 void uninitialize_popcornfx_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+		remove_popcornfx_bus_effects();
+
 		if (popcornfx_manager_id.is_valid() && UtilityFunctions::is_instance_id_valid(popcornfx_manager_id)) {
 			memdelete(popcornfx_manager);
 		}

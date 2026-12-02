@@ -11,6 +11,7 @@
 #include "godot_cpp/classes/resource_loader.hpp"
 #include "godot_cpp/classes/shader_material.hpp"
 
+#include "integration/engine/pk_file_system_controller.h"
 #include "integration/engine/render/pk_renderer_cache.h"
 #include "integration/internal/pk_resource_handler_mesh.h"
 #include "integration/pk_plugin.h"
@@ -21,25 +22,28 @@
 
 using RS = RenderingServer;
 
+static String virtual_to_resource_path(const CString &p_pk_path) {
+	CString clean_path = p_pk_path;
+	CFilePath::Purify(clean_path);
+	return PKFileSystemController::get_default()->sanitize_path(clean_path, true);
+}
+
 static Ref<Texture2D> load_texture_pk(const CString &p_pk_path) {
 	if (p_pk_path.Empty()) {
 		return nullptr;
 	}
 
-	ResourceLoader *loader = ResourceLoader::get_singleton();
-	String path = p_pk_path.Data();
-	path = File::DefaultFileSystem()->VirtualToPhysical(p_pk_path, IFileSystem::Access_Read).Data();
-	return loader->load(path, "Texture2D");
+	return ResourceLoader::get_singleton()->load(virtual_to_resource_path(p_pk_path), "Texture2D");
 }
 
 static Ref<Mesh> load_mesh_pk(const CString &p_pk_path) {
 	if (p_pk_path.Empty()) {
 		return nullptr;
 	}
-	CString path = File::DefaultFileSystem()->VirtualToPhysical(p_pk_path, IFileSystem::Access_Read).Data();
+	const String path = virtual_to_resource_path(p_pk_path);
 
 	RenderingServer::get_singleton()->force_sync(); // Needed to avoid cyclic load errors.
-	Ref<godot::Resource> resource = ResourceLoader::get_singleton()->load(to_gd(path));
+	Ref<godot::Resource> resource = ResourceLoader::get_singleton()->load(path);
 	if (resource.is_null()) {
 		return nullptr;
 	}

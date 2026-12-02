@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+// Copyright Persistant Studios, SARL.
+// https://popcornfx.com/popcornfx-community-license/
+//----------------------------------------------------------------------------
 #include "pk_editor_property_bool_array.h"
 
 #include "godot_cpp/classes/h_box_container.hpp"
