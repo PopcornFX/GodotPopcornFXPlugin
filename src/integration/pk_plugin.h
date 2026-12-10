@@ -42,11 +42,15 @@ public:
 	PKScene *get_scene_3d() const;
 	PKScene *get_scene_2d() const;
 
+	// Not available while the extension initializes. Until then, this warns and returns an empty string. Threadsafe.
+	String get_addon_path(const String &p_relative_path) const { return get_addon_dir().path_join(p_relative_path); }
+	String get_addon_dir() const;
+
 	bool startup();
 	void shutdown();
 
-	void update_3d(float p_delta, const Transform3D &p_cam_view, const Projection &p_cam_proj) const;
-	void update_2d(float p_delta, const Transform2D &p_cam_view);
+	void update_3d(float p_delta, const Transform3D &p_cam_view, const Projection &p_cam_proj, const Vector2i &p_view_dimensions, const Vector3 &p_view_velocity) const;
+	void update_2d(float p_delta, const Transform2D &p_cam_view, const Vector2i &p_view_dimensions, const Vector2 &p_view_velocity);
 	void render_3d(RID p_scenario_id) const;
 	void render_2d(RID p_canvas_id) const;
 
@@ -56,6 +60,8 @@ private:
 #ifdef TOOLS_ENABLED
 	PKBaker *baker;
 #endif //TOOLS_ENABLED
+	mutable String addon_dir; // Cache for get_addon_dir()
+	mutable Threads::CCriticalSection addon_dir_lock;
 	SPopcornFXProjectSettings init_project_settings;
 	PKProjectSettings *project_settings;
 

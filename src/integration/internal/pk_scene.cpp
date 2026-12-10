@@ -141,9 +141,9 @@ void PKScene::clear_canvas_item(RID p_mesh_rid) {
 	canvas_items.erase(p_mesh_rid);
 }
 
-void PKScene::update(float p_delta_time, CFloat4x4 &p_mat_wv, CFloat4x4 &p_mat_wvp) {
+void PKScene::update(float p_delta_time, const CFloat4x4 &p_mat_wv, const CFloat4x4 &p_mat_wvp, const CUint2 &p_viewport_dimensions, const CFloat3 &p_view_velocity) {
 	scene_views[0].m_InvViewMatrix = p_mat_wv.Inverse();
-	particle_medium_collection->UpdateView(0, p_mat_wv, p_mat_wvp);
+	particle_medium_collection->UpdateView(0, p_mat_wv, p_mat_wvp, p_viewport_dimensions, p_view_velocity);
 
 	particle_medium_collection->Update(p_delta_time);
 	particle_medium_collection->UpdateFence();

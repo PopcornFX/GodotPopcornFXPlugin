@@ -233,7 +233,9 @@ void PKManager::_process(double p_delta) {
 	if (vp_3d != nullptr) {
 		const Camera3D *camera_3d = vp_3d->get_camera_3d();
 		if (camera_3d != nullptr) {
-			PKPlugin::get_singleton()->update_3d(p_delta, camera_3d->get_camera_transform().inverse(), camera_3d->get_camera_projection());
+			const Vector3 cam_position = camera_3d->get_global_position();
+			PKPlugin::get_singleton()->update_3d(p_delta, camera_3d->get_camera_transform().inverse(), camera_3d->get_camera_projection(), vp_3d->get_visible_rect().size, cam_position - camera_3d_prev_position);
+			camera_3d_prev_position = cam_position;
 		}
 	}
 
@@ -243,12 +245,15 @@ void PKManager::_process(double p_delta) {
 		if (camera_2d != nullptr) {
 			Transform2D transform;
 			transform.columns[2] = -camera_2d->get_screen_center_position();
-			PKPlugin::get_singleton()->update_2d(p_delta, transform);
+			const Vector2 cam_position = camera_2d->get_global_position();
+			PKPlugin::get_singleton()->update_2d(p_delta, transform, vp_2d->get_visible_rect().size, cam_position - camera_2d_prev_position);
+			camera_2d_prev_position = cam_position;
 		} else {
 			Transform2D transform;
-			const Vector2 screen_center = vp_2d->get_visible_rect().size / 2.0;
+			const Size2 viewport_size = vp_2d->get_visible_rect().size;
+			const Vector2 screen_center = viewport_size / 2.0;
 			transform.columns[2] = -vp_2d->get_global_canvas_transform().affine_inverse().xform(screen_center);
-			PKPlugin::get_singleton()->update_2d(p_delta, transform);
+			PKPlugin::get_singleton()->update_2d(p_delta, transform, viewport_size, Vector2());
 		}
 	}
 
@@ -499,7 +504,7 @@ void PKManager::_update_settings() {
 	_add_setting_ifn(Variant::STRING, "popcornfx/editor/source_pack", PROPERTY_HINT_FILE, "*.pkproj", "res://", true, false);
 	_add_setting_ifn(Variant::BOOL, "popcornfx/editor/debug_baked_effects", PROPERTY_HINT_NONE, "", false, true, false);
 	// Export
-	_add_setting_ifn(Variant::BOOL, "popcornfx/export/raw_export_dependencies", PROPERTY_HINT_NONE, "", true, false, false);
+	_add_setting_ifn(Variant::BOOL, "popcornfx/export/raw_export_dependencies", PROPERTY_HINT_NONE, "", false, false, false);
 #endif
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	PKPlugin *pkfx_plugin = PKPlugin::get_singleton();

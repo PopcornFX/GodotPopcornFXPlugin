@@ -233,7 +233,7 @@ bool PKEmitter<Super>::get_effect_is_playing() const {
 
 template <typename Super>
 bool PKEmitter<Super>::start_effect() {
-	if (is_disabled || effect == nullptr) {
+	if (is_disabled || effect == nullptr || effect->get_effect() == nullptr) {
 		return false;
 	}
 	_reset_transforms();

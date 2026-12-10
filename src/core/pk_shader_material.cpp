@@ -387,12 +387,12 @@ void PKShaderMaterial::create_material_instance() {
 
 	// TODO: 4.8: clean this up, call set_include_path directly
 	if (shader->has_method("set_include_path")) {
-		shader->call("set_include_path", "res://addons/popcornfx/assets/materials/");
+		shader->call("set_include_path", PKPlugin::get_singleton()->get_addon_path("assets/materials/"));
 	} else {
 		// Godot <4.8 doesn't expose Shader::set_include_path to GDExtensions and Shader uses asset path as the include path when it has one
 		// Using set_path then clearing after loading the code breaks 2D particle material loading, but take_over_path might cause wrong reimports in the same situation.
 		// Tested using different feature sets in different emitters and saw no issues, but to monitor. - Arthur
-		shader->take_over_path("res://addons/popcornfx/assets/materials/");
+		shader->take_over_path(PKPlugin::get_singleton()->get_addon_path("assets/materials/"));
 	}
 	shader->set_code(shader_code);
 
@@ -564,12 +564,13 @@ void PKShaderMaterial::set_variation_flag(VariationFlags p_flag) {
 
 String PKShaderMaterial::_get_shader_path() const {
 	// TODO: Hardcoded for now
+	const PKPlugin *plugin = PKPlugin::get_singleton();
 	switch (renderer_type) {
 		case Renderer_Ribbon:
-			return "res://addons/popcornfx/assets/materials/popcornfx_ribbon.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_ribbon.gdshader");
 		case Renderer_Mesh:
-			return "res://addons/popcornfx/assets/materials/popcornfx_mesh.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_mesh.gdshader");
 		default:
-			return "res://addons/popcornfx/assets/materials/popcornfx_billboard.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_billboard.gdshader");
 	}
 }

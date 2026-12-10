@@ -45,7 +45,7 @@ public:
 	void set_sound_instance_rendered_2d(PKAudioPlayerPool<AudioStreamPlayer2D> *p_audio_pool_ptr);
 	void clear_sound_instance_2d(PKAudioPlayerPool<AudioStreamPlayer2D> *p_audio_pool_ptr);
 
-	void update(float p_delta_time, CFloat4x4 &p_mat_wv, CFloat4x4 &p_mat_wvp);
+	void update(float p_delta_time, const CFloat4x4 &p_mat_wv, const CFloat4x4 &p_mat_wvp, const CUint2 &p_viewport_dimensions, const CFloat3 &p_view_velocity);
 
 	PhysicsDirectSpaceState3D *state_3d = nullptr;
 	PhysicsDirectSpaceState2D *state_2d = nullptr;

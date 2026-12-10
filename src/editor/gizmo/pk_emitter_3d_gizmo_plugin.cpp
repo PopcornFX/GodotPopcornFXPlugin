@@ -7,6 +7,7 @@
 #include "godot_cpp/classes/resource_loader.hpp"
 #include "godot_cpp/classes/standard_material3d.hpp"
 
+#include "integration/pk_plugin.h"
 #include "scene/pk_emitter_3d.h"
 
 namespace godot {
@@ -34,8 +35,9 @@ bool PKEmitter3DGizmoPlugin::_try_load() {
 		return true;
 	}
 	ResourceLoader *loader = ResourceLoader::get_singleton();
-	if (loader->exists("res://addons/popcornfx/icons/PKEmitter3DGizmo.svg")) {
-		const Ref<Texture2D> icon = loader->load("res://addons/popcornfx/icons/PKEmitter3DGizmo.svg");
+	const String icon_path = PKPlugin::get_singleton()->get_addon_path("icons/PKEmitter3DGizmo.svg");
+	if (loader->exists(icon_path)) {
+		const Ref<Texture2D> icon = loader->load(icon_path);
 		if (icon.is_null()) {
 			return false;
 		}

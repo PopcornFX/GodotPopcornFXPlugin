@@ -78,6 +78,9 @@ private:
 	const Viewport *_get_viewport_3d() const;
 	const Viewport *_get_viewport_2d() const;
 
+	Vector3 camera_3d_prev_position;
+	Vector2 camera_2d_prev_position;
+
 	HashMap<String, int> z_indexes; // <effect_path, z_index>. Accessed across threads by the batch drawers.
 	Threads::CRWLock z_index_lock;
 
