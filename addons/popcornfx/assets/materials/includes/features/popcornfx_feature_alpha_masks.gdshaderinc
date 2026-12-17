@@ -21,11 +21,6 @@ uniform sampler2D in_tex_alpha_mask_2_map : repeat_enable;
 varying float var_alpha_mask_1_animation_cursor;
 varying float var_alpha_mask_2_animation_cursor;
 
-vec2 transform_uv(vec2 uv, vec2 scale, mat2 rotation, vec2 offset)
-{
-    return rotation * (uv * scale) + offset;
-}
-
 // Vertex shader code
 float pk_vert_alpha_masks_animation_cursor_1(uint p_particle_id) {
 	if (in_offset_alpha_mask_1_animation_cursor != -1u)
@@ -41,8 +36,14 @@ float pk_vert_alpha_masks_animation_cursor_2(uint p_particle_id) {
 
 // Fragment shader code
 void pk_frag_alpha_masks(inout FragSamplingParams r_params) {
-    vec2 uv_mask_1 = r_params.raw_uv;
-    vec2 uv_mask_2 = r_params.raw_uv;
+
+    #ifdef PK_HAS_UV_DISTORTIONS
+        vec2 uv_mask_1 = r_params.uv_distortions_1 * 0.1f + r_params.uv_distortions_2 * 0.01f + r_params.raw_uv;
+        vec2 uv_mask_2 = r_params.uv_distortions_1 * 0.01f + r_params.uv_distortions_2 * 0.1f + r_params.raw_uv;
+    #else
+        vec2 uv_mask_1 = r_params.raw_uv;
+        vec2 uv_mask_2 = r_params.raw_uv;
+    #endif
 
     float angle_1 = -in_alpha_mask_1_rotation_speed * var_alpha_mask_1_animation_cursor;
     float sin_1 = sin(angle_1);

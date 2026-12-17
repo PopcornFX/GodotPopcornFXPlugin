@@ -96,9 +96,10 @@ Error PKEffectImporter::_import(const String &p_source_file, const String &p_sav
 			const Ref<PKEffect> resource = loader->load(p_source_file);
 			if (resource.is_valid()) {
 				resource->effect = nullptr; // Before unloading, properly null the effect.
-				CParticleEffect::Unload(to_pk(effect_save_path)); // Unload effect so that next load doesn't use the cached version
 			}
 		}
+		// Always unload: PopcornFX keeps the file loaded even when Godot doesn't (e.g. scenes closed) and would reuse it
+		CParticleEffect::Unload(to_pk(effect_save_path));
 	}
 	return OK;
 }

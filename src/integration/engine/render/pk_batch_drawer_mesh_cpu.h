@@ -50,6 +50,10 @@ private:
 		STREAM_OFFSET_TRANSFORM_UVS_SCALES,
 		STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR1,
 		STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2,
+		STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1,
+		STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2,
+		STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR,
+		STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS,
 		STREAM_OFFSET_MAX
 	};
 
@@ -60,8 +64,13 @@ private:
 	void _clear_stream_offsets();
 
 	PKRender::RenderMode render_mode;
+	bool has_rd;
+
+	const uint32_t transform_buffer_padding = 1024;
 
 	uint32_t particle_count = 0; // Total number of billboarded particles
+	uint32_t particle_count_alloc = 0; // Total number of particle transforms allocated in the multimesh buffer
+	uint32_t transform_width = 0; // Number of floats in a transform
 
 	PKScene *owner_scene = nullptr;
 	const PKShaderMaterial *shader_mat = nullptr;
@@ -72,7 +81,6 @@ private:
 #endif
 
 	TArray<CFloat4x4, TArrayStaticController<32>> instanced_matrices;
-	RenderingDevice *rd = nullptr;
 	PackedByteArray instanced_transforms_rd;
 	PackedFloat32Array instanced_transforms_compat;
 

@@ -31,13 +31,13 @@ void PKRenderDebugAABB::init(PKScene *p_owner_scene) {
 	surf_tool.instantiate();
 
 	RS *rs = RS::get_singleton();
-	const RID instance = p_owner_scene->get_or_create_visual_instance(mesh->get_rid()).first;
+	const RID instance = p_owner_scene->get_or_create_render_state_3d(mesh->get_rid()).visual_instance;
 	rs->instance_set_base(instance, mesh->get_rid());
 	rs->instance_geometry_set_cast_shadows_setting(instance, RS::SHADOW_CASTING_SETTING_OFF);
 }
 
 void PKRenderDebugAABB::destroy(PKScene *p_owner_scene) {
-	p_owner_scene->clear_visual_instance(mesh->get_rid());
+	p_owner_scene->clear_render_state_3d(mesh->get_rid());
 }
 
 void PKRenderDebugAABB::update(const AABB &p_aabb) {
@@ -92,8 +92,11 @@ void PKRenderDebugAABB::update(const AABB &p_aabb) {
 }
 
 void PKRenderDebugAABB::render(PKScene *p_owner_scene, RID p_scenario_id) {
-	Pair<RID, bool> &instance = p_owner_scene->get_or_create_visual_instance(mesh->get_rid());
-	RS::get_singleton()->instance_set_scenario(instance.first, p_scenario_id);
-	instance.second = true; // Tell scene that the instance was rendered this frame
+	PKRenderState3D &render_state = p_owner_scene->get_or_create_render_state_3d(mesh->get_rid());
+	if (render_state.scenario_id != p_scenario_id) {
+		render_state.scenario_id = p_scenario_id;
+		RS::get_singleton()->instance_set_scenario(render_state.visual_instance, render_state.scenario_id);
+	}
+	render_state.rendered_this_frame = true;
 }
 #endif

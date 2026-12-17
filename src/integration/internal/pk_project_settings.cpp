@@ -5,6 +5,7 @@
 #include "pk_project_settings.h"
 
 #include "godot_cpp/classes/dir_access.hpp"
+#include "godot_cpp/classes/engine.hpp"
 #include "godot_cpp/variant/variant.hpp"
 
 #include "integration/engine/pk_file_system_controller.h"
@@ -26,7 +27,9 @@ bool PKProjectSettings::load_ifn() {
 
 #if TOOLS_ENABLED
 	if (engine_settings.source_pack.Empty() || engine_settings.source_pack == "res://") {
-		WARN_PRINT(vformat("PopcornFX: No Source Pack set. Please set this setting under PopcornFX/Editor."));
+		if (!Engine::get_singleton()->is_editor_hint()) {
+			WARN_PRINT(vformat("PopcornFX: No Source Pack set. Please set this setting under PopcornFX/Editor."));
+		}
 		return false;
 	}
 

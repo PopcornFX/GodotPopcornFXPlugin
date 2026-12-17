@@ -26,6 +26,7 @@ public:
 	const EngineSettings &settings() const { return engine_settings; }
 	const CString &source_pack_root_dir() const { return engine_settings.source_pack_root; }
 	float unit_pixel_size() const { return engine_settings.unit_pixel_size; }
+	bool is_source_pack_found() const { return source_pack_found; }
 
 private:
 	EngineSettings engine_settings;

@@ -21,6 +21,9 @@
 #include "integration/pk_error_handling.h"
 #include "integration/pk_plugin.h"
 #include "integration/pk_plugin_types.h"
+#include "scene/pk_emitter_2d.h"
+#include "scene/pk_emitter_3d.h"
+#include "scene/pk_emitter_control.h"
 
 #include <pk_geometrics/include/ge_mesh_kdtree.h>
 #include <pk_geometrics/include/ge_mesh_projection_accel.h>

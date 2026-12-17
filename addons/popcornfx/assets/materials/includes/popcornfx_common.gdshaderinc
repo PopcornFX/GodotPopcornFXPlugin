@@ -50,3 +50,54 @@ vec4 texbuf_load_4f(uint p_id, uint p_offset, sampler2D p_texbuf) {
 		texelFetch(p_texbuf, index_to_texcoord(p_offset + p_id * 4u + 3u, p_texbuf), 0).r
 	);
 }
+
+vec4 sample_distorted_texture_rgb_4f(sampler2D p_texture, FragSamplingParams p_params, vec2 p_distortion) {
+	#ifdef PK_HAS_TRANSFORM_UVS
+		vec4 tex_val = textureGrad(p_texture, p_params.uv + p_distortion, p_params.dUVdx, p_params.dUVdy);
+        if (p_params.transform_uv_rgb_only) {
+            tex_val.a = texture(p_texture, p_params.old_uv).a;
+        }
+	#else
+		vec4 tex_val = texture(p_texture, p_params.uv + p_distortion);
+	#endif
+
+	return tex_val;
+}
+
+vec4 sample_texture_rgb_4f(sampler2D p_texture, FragSamplingParams p_params) {
+	#ifdef PK_HAS_TRANSFORM_UVS
+		vec4 tex_val = textureGrad(p_texture, p_params.uv, p_params.dUVdx, p_params.dUVdy);
+        if (p_params.transform_uv_rgb_only) {
+            tex_val.a = texture(p_texture, p_params.old_uv).a;
+        }
+	#else
+		vec4 tex_val = texture(p_texture, p_params.uv);
+	#endif
+
+	return tex_val;
+}
+
+vec4 sample_distorted_texture_4f(sampler2D p_texture, FragSamplingParams p_params, vec2 p_distortion) {
+	#ifdef PK_HAS_TRANSFORM_UVS
+		vec4 tex_val = textureGrad(p_texture, p_params.uv + p_distortion, p_params.dUVdx, p_params.dUVdy);
+	#else
+		vec4 tex_val = texture(p_texture, p_params.uv + p_distortion);
+	#endif
+
+	return tex_val;
+}
+
+vec4 sample_texture_4f(sampler2D p_texture, FragSamplingParams p_params) {
+	#ifdef PK_HAS_TRANSFORM_UVS
+		vec4 tex_val = textureGrad(p_texture, p_params.uv, p_params.dUVdx, p_params.dUVdy);
+	#else
+		vec4 tex_val = texture(p_texture, p_params.uv);
+	#endif
+
+	return tex_val;
+}
+
+vec2 transform_uv(vec2 p_uv, vec2 p_scale, mat2 p_rotation, vec2 p_offset)
+{
+    return p_rotation * (p_uv * p_scale) + p_offset;
+}

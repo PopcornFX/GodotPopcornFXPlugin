@@ -9,6 +9,8 @@
 
 #include "integration/pk_error_handling.h"
 
+#include <pk_maths/include/pk_numeric_tools_int.h>
+
 using RS = RenderingServer;
 
 void PKBuffer::init() {
@@ -85,4 +87,12 @@ void PKBuffer::_resize_data() {
 	if (data.size() != byte_size) {
 		data.resize(byte_size);
 	}
+}
+
+uint32_t PKBufferAllocationPolicy::level_to_size(uint32_t level) {
+	return 1 << (level + base_pow);
+}
+
+uint32_t PKBufferAllocationPolicy::size_to_level(uint32_t size) {
+	return MAX(IntegerTools::Log2(size), uint32_t(base_pow)) - base_pow + 1;
 }

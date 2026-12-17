@@ -2,9 +2,9 @@
 # Consumed by misc/pk_utils.py: download_pk_ifn.
 
 PK_PACKAGES = {
-    'windows': {"id": 'WgLEbCJNARdYVVM7', "hash": '64d7709a6874953df50d20902f686ac1a3d05bcfea5c4304496df787943abfe0'},
-    'linux': {"id": 'QCbvyxiWgm0CL6RV', "hash": '38128952ae6259529c04c117a7790858a6317763da8b7bc7bbeec48dc270f69b'},
-    'macos': {"id": 'Cn5uPFzgfqs9DzbS', "hash": '87967aae9fa8708f28fe5a2841beafd8cbbeab3b185ba002669db568fede0f36'},
-    'android': {"id": 'J8xp0AMNIiq0BdsP', "hash": '1a7d4dfa19089c6d5560f75b720f8e2b8224bda9a1141879636569f5837efa4d'},
-    'ios': {"id": 'YNtcy0yBXBuyUSjm', "hash": '7090661f2c7dc0df306f7f13573869d95fb94b5d426442100c8db6d4359f5b29'},
+    'windows': {"id": 'H8N5QEHKyd5gaXWs', "hash": 'c55afea65142e993eec81cc8032347c71c92ccf3f63dc6db99e0428a189382d5'},
+    'linux': {"id": 'n3byj9h4PwjM7Wpm', "hash": 'c65292ad08f8a3055dd75539d541852c58bee0d5e7fe37ef4b40334518ca67cd'},
+    'macos': {"id": 'Z6T3hp4ftzvLogfU', "hash": 'fa3489631316f7173db4c82bc66a8cc488078aeff1e6817db9f2ea3896d3e02b'},
+    'android': {"id": 'fApZVSI1n39mGr0w', "hash": 'd180b6b899b691fd97300138b0430ace62ba54f5d929186639eb8e976c364221'},
+    'ios': {"id": 'ztKQE0YV9Zr0lKu8', "hash": '3f407dd85672c4a0b9468f87b29d6ff0ec99aff36ed8d8b0e8f6bb6893a64d67'},
 }

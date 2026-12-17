@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+// Copyright Persistant Studios, SARL.
+// https://popcornfx.com/popcornfx-community-license/
+//----------------------------------------------------------------------------
 #pragma once
 
 #include "godot_cpp/classes/curve.hpp"

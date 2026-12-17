@@ -38,7 +38,8 @@ void PKRendererCache::UpdateThread_BuildBillboardingFlags(const PRendererDataBas
 	m_Flags.m_Slicable = false; // TODO
 
 	if (p_renderer->m_RendererType == PopcornFX::Renderer_Billboard) {
-		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks())) {
+		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks()) ||
+				p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_UVDistortions())) {
 			m_Flags.m_HasRawUV0 = true;
 		}
 
@@ -61,7 +62,8 @@ void PKRendererCache::UpdateThread_BuildBillboardingFlags(const PRendererDataBas
 	}
 
 	else if (p_renderer->m_RendererType == PopcornFX::Renderer_Ribbon) {
-		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks())) {
+		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks()) ||
+				p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_UVDistortions())) {
 			m_Flags.m_HasRawUV0 = true;
 		}
 
@@ -84,7 +86,8 @@ void PKRendererCache::UpdateThread_BuildBillboardingFlags(const PRendererDataBas
 	}
 
 	else if (p_renderer->m_RendererType == PopcornFX::Renderer_Triangle) {
-		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks())) {
+		if (p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_AlphaMasks()) ||
+				p_renderer->m_Declaration.IsFeatureEnabled(PopcornFX::BasicRendererProperties::SID_UVDistortions())) {
 			m_Flags.m_HasRawUV0 = true;
 		}
 

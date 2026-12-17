@@ -26,9 +26,11 @@
 #include "includes/features/popcornfx_feature_alpha_remap.gdshaderinc"
 #include "includes/features/popcornfx_feature_atlas_mesh.gdshaderinc"
 #include "includes/features/popcornfx_feature_diffuse.gdshaderinc"
+#include "includes/features/popcornfx_feature_dissolve.gdshaderinc"
 #include "includes/features/popcornfx_feature_emissive.gdshaderinc"
 #include "includes/features/popcornfx_feature_lighting.gdshaderinc"
 #include "includes/features/popcornfx_feature_transform_uvs.gdshaderinc"
+#include "includes/features/popcornfx_feature_uv_distortions.gdshaderinc"
 
 #if defined(PK_IS_3D)
 	#include "includes/features/popcornfx_feature_soft_particles.gdshaderinc"
@@ -40,7 +42,14 @@
 
 void vertex() {
 	uint particle_id = uint(INSTANCE_ID);
-	
+
+#ifdef PK_HAS_DISSOLVE
+	var_dissolve_animation_cursor = pk_vert_dissolve(particle_id);
+#endif
+#ifdef PK_HAS_UV_DISTORTIONS
+	var_uv_distortions_animation_cursor_1 = pk_vert_uv_distortions_animation_cursor_1(particle_id);
+	var_uv_distortions_animation_cursor_2 = pk_vert_uv_distortions_animation_cursor_2(particle_id);
+#endif
 #ifdef PK_HAS_DIFFUSE
 	var_diffuse_color = pk_vert_diffuse(particle_id);
 #ifdef PK_HAS_USE_VERTEX_COLOR
@@ -49,6 +58,9 @@ void vertex() {
 #endif
 #ifdef PK_HAS_EMISSIVE
 	var_emissive_color = pk_vert_emissive(particle_id);
+#endif
+#ifdef PK_HAS_EMISSIVE_RAMP
+	var_emissive_ramp_v_axis = pk_vert_emissive_ramp_v_axis(particle_id);
 #endif
 #ifdef PK_HAS_ALPHA_REMAP
 	var_alpha_cursor = pk_vert_alpha_remap(particle_id);
@@ -77,6 +89,9 @@ void fragment() {
 #ifdef PK_HAS_ATLAS
 	pk_frag_atlas(params);
 #endif
+#ifdef PK_HAS_UV_DISTORTIONS
+	pk_frag_uv_distortions(params);
+#endif
 #ifdef PK_HAS_TRANSFORM_UVS
 	pk_frag_transform_uvs(params);
 #endif
@@ -96,12 +111,21 @@ void fragment() {
 	#ifdef PK_HAS_ALPHA_MASKS
 		pk_frag_apply_final_alpha_masks(albedo, emission, params);
 	#endif
-#elif defined(PK_HAS_ALPHA_MASKS)
-	pk_frag_apply_final_alpha_masks(albedo, params);
+	#ifdef PK_HAS_EMISSIVE_RAMP
+		pk_frag_apply_emissive_ramp(emission);
+	#endif
+	#ifdef PK_HAS_DISSOLVE
+		pk_frag_dissolve(albedo, emission, params);
+	#endif
+#else
+	#ifdef PK_HAS_ALPHA_MASKS
+		pk_frag_apply_final_alpha_masks(albedo, params);
+	#endif
+	#ifdef PK_HAS_DISSOLVE
+		pk_frag_dissolve(albedo, params);
+	#endif
 #endif
-#if defined(PK_HAS_EMISSIVE) && defined(PK_HAS_EMISSIVE_RAMP)
-	pk_frag_apply_emissive_ramp(emission);
-#endif
+
 #ifdef PK_HAS_ANY_LIGHTING
 	vec3 normal_map = vec3(0.0);
 	vec3 rough_metal_specular = vec3(0.0);

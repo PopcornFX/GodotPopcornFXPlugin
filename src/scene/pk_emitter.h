@@ -6,6 +6,8 @@
 
 #include "pk_register_types.h"
 
+#include "core/pk_attribute_list.h"
+#include "core/samplers/pk_attribute_sampler.h"
 #include "integration/internal/pk_scene.h"
 #include "integration/pk_sdk.h"
 
@@ -13,15 +15,24 @@
 
 namespace godot {
 
-class PKAttributeList;
+class PKAttributeList; // Legacy, only used to migrate old scenes
 class PKEffect;
 
-#define PK_EMITTER_FORWARD_VIRTUALS(base) \
-public: \
-    void _ready() override { PKEmitter<base>::_ready(); } \
-    void _process(double d) override { PKEmitter<base>::_process(d); } \
-    void _physics_process(double d) override { PKEmitter<base>::_physics_process(d); } \
-    PackedStringArray _get_configuration_warnings() const override { return PKEmitter<base>::_get_configuration_warnings(); } \
+#define PK_EMITTER_FORWARD_VIRTUALS(base)                            \
+public:                                                              \
+	void _ready() override {                                         \
+		PKEmitter<base>::_ready();                                   \
+	}                                                                \
+	void _process(double d) override {                               \
+		PKEmitter<base>::_process(d);                                \
+	}                                                                \
+	void _physics_process(double d) override {                       \
+		PKEmitter<base>::_physics_process(d);                        \
+	}                                                                \
+	PackedStringArray _get_configuration_warnings() const override { \
+		return PKEmitter<base>::_get_configuration_warnings();       \
+	}                                                                \
+                                                                     \
 private:
 
 template <typename Super>
@@ -61,8 +72,77 @@ public:
 	bool start_effect();
 	void kill_effect();
 
-	void set_attribute_list(Ref<PKAttributeList> p_attribute_list);
-	Ref<PKAttributeList> get_attribute_list() const;
+	DEFINE_BASIC_PROPERTY(String, loaded_effect_path)
+
+	void set_attribute_descs(TypedArray<PKAttributeDesc> attribute_descs);
+	TypedArray<PKAttributeDesc> get_attribute_descs() const { return attribute_descs; }
+
+	void set_attribute_data(PackedByteArray attribute_data) { this->attribute_data = attribute_data; }
+	PackedByteArray get_attribute_data() const { return attribute_data; }
+
+	DEFINE_BASIC_PROPERTY(TypedArray<PKAttributeSamplerDesc>, attribute_sampler_descs)
+
+	TypedArray<PKAttributeSampler> attribute_samplers;
+
+	void set_attribute_samplers(TypedArray<PKAttributeSampler> p_attribute_samplers);
+	TypedArray<PKAttributeSampler> get_attribute_samplers() const {
+		return attribute_samplers;
+	}
+
+	SAttributesContainer_SAttrib *attribute_raw_data();
+	const SAttributesContainer_SAttrib *attribute_raw_data() const;
+
+	Ref<PKAttributeDesc> get_attribute_desc(uint32_t p_id) const;
+	Ref<PKAttributeSamplerDesc> get_attribute_sampler_desc(uint32_t p_id) const;
+	Ref<PKAttributeDesc> get_attribute_desc(const String &p_name) const;
+	Ref<PKAttributeSamplerDesc> get_attribute_sampler_desc(const String &p_name) const;
+
+	void resolve_effect_change();
+	void resolve_attribute_change(const CParticleAttributeDeclaration *p_decl, Ref<PKAttributeDesc> p_old_desc, SAttributesContainer_SAttrib &r_value) const;
+	void reapply_attributes();
+
+	bool get_attribute(const String &p_name, SAttributesContainer_SAttrib &r_value) const;
+	bool get_attribute(uint32_t p_id, SAttributesContainer_SAttrib &r_value) const;
+	Variant get_attribute_variant(const String &p_name) const;
+
+	bool set_attribute(const String &p_name, const SAttributesContainer_SAttrib &p_value);
+	bool set_attribute(uint32_t p_id, const SAttributesContainer_SAttrib &p_value);
+	bool set_attribute_variant(const String &p_name, const Variant &p_value);
+
+	Ref<PKAttributeSampler> create_default_sampler(const CParticleAttributeSamplerDeclaration *p_decl);
+
+	const Ref<PKAttributeSampler> get_attribute_sampler(uint32_t p_id) const;
+	const Ref<PKAttributeSampler> get_attribute_sampler(const String &p_name) const;
+	template <typename S>
+	const Ref<S> get_attribute_sampler_or_default(const String &p_name) {
+		const CGuid id = effect->get_effect()->GetAttributeSamplerID(p_name.utf8().ptr());
+		ERR_FAIL_COND_V(id == CGuid::INVALID, nullptr);
+		return get_attribute_sampler_or_default<S>(id);
+	}
+	template <typename S>
+	const Ref<S> get_attribute_sampler_or_default(uint32_t p_id) {
+		static_assert(std::is_base_of_v<PKAttributeSampler, S>, "get_attribute_sampler_or_default can only be used with PKAttributeSampler subclasses.");
+		ERR_FAIL_COND_V(attribute_samplers.size() <= p_id, nullptr);
+
+		Ref<PKAttributeSampler> sampler = get_attribute_sampler(p_id);
+		if (sampler == nullptr) {
+			const CResourceDescriptor *resource_desc = all_attribute_sampler_declarations()[p_id]->AttribSamplerDefaultValue().Get();
+			sampler = Ref<PKAttributeSampler>(memnew(S(resource_desc)));
+			sampler->set_emitter(this);
+
+			set_attribute_sampler(p_id, sampler);
+			return sampler;
+		}
+		ERR_FAIL_COND_V_MSG(!sampler->is_class(S::get_class_static()), nullptr, vformat("Expected type %s for Attribute Sampler %d, got %s", S::get_class_static(), p_id, sampler->get_class()));
+		return sampler;
+	}
+	bool set_attribute_sampler(const String &p_name, Ref<PKAttributeSampler> p_sampler);
+	bool set_attribute_sampler(uint32_t p_id, Ref<PKAttributeSampler> p_sampler);
+	bool set_attribute_sampler_raw(uint32_t p_id, Ref<PKAttributeSampler> p_sampler);
+
+	CParticleAttributeList::_TypeOfAttributeAndSamplerList all_declarations() const;
+	TMemoryView<CParticleAttributeDeclaration *const> all_attribute_declarations() const;
+	TMemoryView<CParticleAttributeSamplerDeclaration *const> all_attribute_sampler_declarations() const;
 
 	void set_transform_mode(TransformMode p_mode);
 	TransformMode get_transform_mode() { return transform_mode; }
@@ -77,8 +157,11 @@ protected:
 	void _get_property_list(List<PropertyInfo> *p_list) const;
 	bool _set(const StringName &p_name, const Variant &p_property);
 	bool _get(const StringName &p_name, Variant &r_property) const;
+	bool _property_can_revert(const StringName &p_name) const;
+	bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
 
-	friend class PKAttributeList;
+	TypedArray<PKAttributeDesc> _get_attribute_descs_bind() const { return attribute_descs.duplicate_deep(); }
+	TypedArray<PKAttributeSamplerDesc> _get_attribute_sampler_descs_bind() const { return attribute_sampler_descs.duplicate_deep(); }
 
 	static inline TransformMode default_transform_mode = TRANSFORM_DEFAULT;
 	TransformMode transform_mode = TRANSFORM_DEFAULT;
@@ -93,16 +176,48 @@ protected:
 	static const int PKNOTIFICATION_VISIBILITY_CHANGED = 96001;
 
 private:
-	Ref<PKAttributeList> attribute_list;
 	Ref<PKEffect> effect;
 	PParticleEffectInstance effect_instance;
-	bool is_playing;
-	bool is_disabled;
+	bool is_playing = false;
+	bool is_disabled = false;
+	bool ready = false;
+
+	TypedArray<PKAttributeDesc> attribute_descs;
+	PackedByteArray attribute_data;
+
+	// Values loaded without a valid effect, so unmatched to declarations: saved back as-is, applied once the effect is valid.
+	Dictionary unresolved_values;
+	// Hidden property, undo/redo only (see _get_linked_undo_properties)
+	static const StringName &_unresolved_values_property() {
+		static const StringName name = "_unresolved_values";
+		return name;
+	}
 
 	int _convert_notification(int p_what);
 
 	void _effect_changed();
-	void _attribute_list_changed();
+	void _migrate_attribute_list(const Ref<PKAttributeList> &p_attribute_list);
+	void _ready_samplers();
+	void _set_default_attribute_info();
+	bool _is_attribute_default(uint32_t p_id) const;
+	bool _has_last_known_attributes() const;
+	bool _apply_attribute_value(const StringName &p_name, const Variant &p_value);
+	void _apply_unresolved_values();
+	PackedStringArray _get_linked_undo_properties(const StringName &p_property, const Variant &p_value) const;
+	static bool _is_registered_property(const StringName &p_name);
+	bool _set_attribute_compatible(uint32_t p_id, const Variant &p_value);
+	bool _set_attribute_sampler_compatible(uint32_t p_id, const Ref<PKAttributeSampler> &p_sampler);
+	static StringName _default_sampler_class(const CParticleAttributeSamplerDeclaration *p_decl);
+	void _attribute_sampler_changed(uint32_t p_id, Ref<PKAttributeSampler> p_sampler);
+	bool _check_effect_valid() const;
+	bool _is_effect_valid() const;
+	bool _check_instance_valid() const;
+
+	String _get_sampler_configuration_warnings(int p_sampler_id) const;
+
+	PParticleEffectInstance _get_effect_instance() const;
+	void _connect_attribute_sampler(uint32_t p_id, Ref<PKAttributeSampler> p_sampler);
+	void _disconnect_attribute_sampler(uint32_t p_id, Ref<PKAttributeSampler> p_sampler);
 
 	void _reset_transforms();
 	virtual void _update_transforms() = 0;

@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "pk_register_types.h"
 
+#include "godot_cpp/classes/audio_server.hpp"
 #include "godot_cpp/classes/engine.hpp"
 #include "godot_cpp/classes/resource_loader.hpp"
 #include "godot_cpp/classes/resource_saver.hpp"
@@ -41,6 +42,10 @@ using namespace godot;
 static PKManager *popcornfx_manager = nullptr;
 static ObjectID popcornfx_manager_id;
 static Ref<ResourceFormatLoaderPKEffect> popcornfx_effect_loader;
+#ifdef TOOLS_ENABLED
+static PKEditorPlugin *popcornfx_editor_plugin = nullptr;
+static ObjectID popcornfx_editor_plugin_id;
+#endif
 
 void initialize_popcornfx_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
@@ -86,18 +91,49 @@ void initialize_popcornfx_module(ModuleInitializationLevel p_level) {
 			ClassDB::register_class<PKEditorPropertyBoolArray>();
 			ClassDB::register_class<PKInspectorPlugin>();
 			ClassDB::register_class<PKEditorPlugin>();
-			popcornfx_manager->add_child(memnew(PKEditorPlugin));
+			popcornfx_editor_plugin = memnew(PKEditorPlugin);
+			popcornfx_editor_plugin_id = popcornfx_editor_plugin->get_instance_id();
+			popcornfx_manager->add_child(popcornfx_editor_plugin);
 		}
 	}
 #endif // TOOLS_ENABLED
 }
 
+// AudioServer is finished after we're uninstalled. Unregister our effects to avoid an exit crash.
+static void remove_popcornfx_bus_effects() {
+	AudioServer *audio_server = AudioServer::get_singleton();
+	if (audio_server == nullptr) {
+		return;
+	}
+	for (int bus = 0; bus < audio_server->get_bus_count(); ++bus) {
+		for (int fx = audio_server->get_bus_effect_count(bus) - 1; fx >= 0; --fx) {
+			const Ref<AudioEffect> effect = audio_server->get_bus_effect(bus, fx);
+			if (effect.is_valid() && effect->is_class(PKAudioEffectCapture::get_class_static())) {
+				audio_server->remove_bus_effect(bus, fx);
+			}
+		}
+	}
+}
+
 void uninitialize_popcornfx_module(ModuleInitializationLevel p_level) {
+#ifdef TOOLS_ENABLED
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		if (popcornfx_editor_plugin_id.is_valid() && UtilityFunctions::is_instance_id_valid(popcornfx_editor_plugin_id)) {
+			memdelete(popcornfx_editor_plugin);
+		}
+		popcornfx_editor_plugin = nullptr;
+		popcornfx_editor_plugin_id = ObjectID();
+	}
+#endif // TOOLS_ENABLED
+
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+		remove_popcornfx_bus_effects();
+
 		if (popcornfx_manager_id.is_valid() && UtilityFunctions::is_instance_id_valid(popcornfx_manager_id)) {
 			memdelete(popcornfx_manager);
 		}
 		popcornfx_manager = nullptr;
+		popcornfx_manager_id = ObjectID();
 
 		ResourceLoader::get_singleton()->remove_resource_format_loader(popcornfx_effect_loader);
 		popcornfx_effect_loader.unref();
