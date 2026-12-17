@@ -116,7 +116,7 @@ void pretty_format_assert_unsafe(char *p_buffer, u32 p_buffer_len, PK_ASSERT_CAT
 	const PopcornFX::CString call_ctx_str = CCallContext::ReadStackToString();
 	const char *call_ctx_str_ptr = call_ctx_str.Data();
 #else
-	const char *callCtxStrPtr = null;
+	const char *call_ctx_str_ptr = null;
 #endif //(PK_CALL_SCOPE_ENABLED != 0)
 
 	// pointer compare ok (compiler probably removed duplicated static strings, else we dont care)
@@ -148,6 +148,26 @@ PopcornFX::Assert::EResult popcornfx_assert(PK_ASSERT_CATCHER_PARAMETERS) {
 	PK_BREAKPOINT();
 
 	return PopcornFX::Assert::Result_Ignore;
+}
+
+PopcornFX::Assert::EResult popcornfx_assert_log_only(PK_ASSERT_CATCHER_PARAMETERS) {
+	PK_ASSERT_CATCHER_KILLARGS;
+
+	char buffer[2048];
+	pretty_format_assert_unsafe(buffer, sizeof(buffer), PK_ASSERT_CATCHER_ARGUMENTS);
+
+	ERR_PRINT(godot::String(buffer));
+
+	return PopcornFX::Assert::Result_Ignore;
+}
+
+bool asserts_log_only_requested() {
+	const OS *os = OS::get_singleton();
+	if (os == nullptr || !os->has_environment("POPCORNFX_ASSERTS_LOG_ONLY")) {
+		return false;
+	}
+	const String value = os->get_environment("POPCORNFX_ASSERTS_LOG_ONLY");
+	return !value.is_empty() && value != "0";
 }
 
 #endif // (PK_ASSERTS_IN_DEBUG != 0) || (PK_ASSERTS_IN_RELEASE != 0)
@@ -229,8 +249,13 @@ bool popcornfx_startup() {
 	kernel_configuration.m_DefaultAllocator_Free = &godot_free;
 	kernel_configuration.m_DefaultAllocator_OutOfMemory = &godot_alloc_failed;
 
-#if !defined(PK_WINDOWS) && ((PK_ASSERTS_IN_DEBUG != 0) || (PK_ASSERTS_IN_RELEASE != 0))
+#if (PK_ASSERTS_IN_DEBUG != 0) || (PK_ASSERTS_IN_RELEASE != 0)
+#if !defined(PK_WINDOWS)
 	kernel_configuration.m_AssertCatcher = &popcornfx_assert;
+#endif // !defined(PK_WINDOWS)
+	if (asserts_log_only_requested()) {
+		kernel_configuration.m_AssertCatcher = &popcornfx_assert_log_only;
+	}
 #endif // (PK_ASSERTS_IN_DEBUG != 0) || (PK_ASSERTS_IN_RELEASE != 0)
 
 	success = true;

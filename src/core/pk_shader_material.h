@@ -104,6 +104,18 @@ public:
 	float alpha_mask_2_rotation_speed = 0;
 	Vector2 alpha_mask_2_translation_speed;
 
+	float uv_distortions_1_intensity = 0;
+	Vector2 uv_distortions_1_scale;
+	float uv_distortions_1_rotation_speed = 0;
+	Vector2 uv_distortions_1_translation_speed;
+
+	float uv_distortions_2_intensity = 0;
+	Vector2 uv_distortions_2_scale;
+	float uv_distortions_2_rotation_speed = 0;
+	Vector2 uv_distortions_2_translation_speed;
+
+	float dissolve_softness = 0;
+
 	float softness_distance = 0;
 	bool transform_uv_rgb_only = false;
 	Vector2 transform_uv_rotation_center;
@@ -119,6 +131,9 @@ public:
 	Ref<Texture2D> tex_alpha_remap;
 	Ref<Texture2D> tex_alpha_mask_1_map;
 	Ref<Texture2D> tex_alpha_mask_2_map;
+	Ref<Texture2D> tex_uv_distortions_1_map;
+	Ref<Texture2D> tex_uv_distortions_2_map;
+	Ref<Texture2D> tex_dissolve_map;
 	Ref<Texture2D> tex_motion_vectors;
 
 	Ref<Mesh> mesh;

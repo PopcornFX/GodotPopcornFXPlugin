@@ -7,12 +7,16 @@
 
 struct FragSamplingParams {
 	vec2 uv;
+	vec2 raw_uv;
+	#ifdef PK_HAS_UV_DISTORTIONS
+		vec2 uv_distortions_1;
+		vec2 uv_distortions_2;
+	#endif
 	#ifdef PK_HAS_ATLAS_BLEND
 		vec2 uv2;
 		float blend_mix;
 	#endif
 	#ifdef PK_HAS_ALPHA_MASKS
-		vec2 raw_uv;
 		float alpha_mask_sample1;
 		float alpha_mask_sample2;
 	#endif
@@ -35,12 +39,16 @@ FragSamplingParams build_frag_sampling_params(vec2 p_uv, vec2 p_uv2, vec2 p_raw_
 	FragSamplingParams params;
 
 	params.uv = p_uv;
+	params.raw_uv = p_raw_uv;
+	#ifdef PK_HAS_UV_DISTORTIONS
+		params.uv_distortions_1 = vec2(0.0);
+		params.uv_distortions_2 = vec2(0.0);
+	#endif
 	#ifdef PK_HAS_ATLAS_BLEND
 		params.uv2 = p_uv2;
 		params.blend_mix = 0.0;
 	#endif
 	#ifdef PK_HAS_ALPHA_MASKS
-		params.raw_uv = p_raw_uv;
 		params.alpha_mask_sample1 = 0.0;
 		params.alpha_mask_sample2 = 0.0;
 	#endif

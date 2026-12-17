@@ -40,17 +40,17 @@ PKScene::PKScene(PKRender::RenderMode p_render_mode) {
 
 PKScene::~PKScene() {
 	RenderingServer *rs = RenderingServer::get_singleton();
-	if (!PKGD_VERIFY_MSG(visual_instances.size() == 0, "PopcornFXScene being destroyed, but some visual instances remain!!")) {
-		for (const auto &elem : visual_instances) {
-			rs->free_rid(elem.value.first);
+	if (!PKGD_VERIFY_MSG(render_states_3d.size() == 0, "PopcornFXScene being destroyed, but some visual instances remain!!")) {
+		for (const auto &elem : render_states_3d) {
+			rs->free_rid(elem.value.visual_instance);
 		}
-		visual_instances.clear();
+		render_states_3d.clear();
 	}
-	if (!PKGD_VERIFY_MSG(canvas_items.size() == 0, "PopcornFXScene being destroyed, but some canvas items remain!!")) {
-		for (const auto &elem : canvas_items) {
-			rs->free_rid(elem.value.first);
+	if (!PKGD_VERIFY_MSG(render_states_2d.size() == 0, "PopcornFXScene being destroyed, but some canvas items remain!!")) {
+		for (const auto &elem : render_states_2d) {
+			rs->free_rid(elem.value.canvas_item);
 		}
-		canvas_items.clear();
+		render_states_2d.clear();
 	}
 
 	shader_materials.clear();
@@ -74,15 +74,15 @@ void PKScene::clear_shader_material(const CRendererDataBase *p_renderer) {
 	shader_materials.erase(p_renderer);
 }
 
-Pair<RID, bool> &PKScene::get_or_create_visual_instance(RID p_mesh_rid) {
-	if (const auto found = visual_instances.find(p_mesh_rid); found != visual_instances.end()) {
+PKRenderState3D &PKScene::get_or_create_render_state_3d(RID p_mesh_rid) {
+	if (const auto found = render_states_3d.find(p_mesh_rid); found != render_states_3d.end()) {
 		return found->value;
 	}
 
 	RenderingServer *rs = RenderingServer::get_singleton();
 	RID new_instance = rs->instance_create();
 
-	return visual_instances.insert(p_mesh_rid, { new_instance, false })->value;
+	return render_states_3d.insert(p_mesh_rid, { new_instance, RID(), false })->value;
 }
 
 void PKScene::set_sound_instance_rendered_3d(PKAudioPlayerPool<AudioStreamPlayer3D> *p_audio_pool_ptr) {
@@ -93,16 +93,16 @@ void PKScene::set_sound_instance_rendered_2d(PKAudioPlayerPool<AudioStreamPlayer
 	sound_instances_2d[p_audio_pool_ptr] = true;
 }
 
-void PKScene::clear_visual_instance(RID p_mesh_rid) {
-	const auto found = visual_instances.find(p_mesh_rid);
-	if (found == visual_instances.end()) {
+void PKScene::clear_render_state_3d(RID p_mesh_rid) {
+	const auto found = render_states_3d.find(p_mesh_rid);
+	if (found == render_states_3d.end()) {
 		return;
 	}
 
 	RenderingServer *rs = RenderingServer::get_singleton();
-	rs->free_rid(found->value.first);
+	rs->free_rid(found->value.visual_instance);
 
-	visual_instances.erase(p_mesh_rid);
+	render_states_3d.erase(p_mesh_rid);
 }
 
 void PKScene::clear_sound_instance_3d(PKAudioPlayerPool<AudioStreamPlayer3D> *p_audio_pool_ptr) {
@@ -117,39 +117,39 @@ void PKScene::clear_sound_instance_2d(PKAudioPlayerPool<AudioStreamPlayer2D> *p_
 	}
 }
 
-Pair<RID, bool> &PKScene::get_or_create_canvas_item(RID p_mesh_rid) {
-	if (const auto found = canvas_items.find(p_mesh_rid); found != canvas_items.end()) {
+PKRenderState2D &PKScene::get_or_create_render_state_2d(RID p_mesh_rid) {
+	if (const auto found = render_states_2d.find(p_mesh_rid); found != render_states_2d.end()) {
 		return found->value;
 	}
 
 	RenderingServer *rs = RenderingServer::get_singleton();
 	RID new_instance = rs->canvas_item_create();
 
-	return canvas_items.insert(p_mesh_rid, { new_instance, false })->value;
+	return render_states_2d.insert(p_mesh_rid, { new_instance, RID(), false })->value;
 }
 
-void PKScene::clear_canvas_item(RID p_mesh_rid) {
-	const auto found = canvas_items.find(p_mesh_rid);
-	if (found == canvas_items.end()) {
+void PKScene::clear_render_state_2d(RID p_mesh_rid) {
+	const auto found = render_states_2d.find(p_mesh_rid);
+	if (found == render_states_2d.end()) {
 		return;
 	}
 
 	RenderingServer *rs = RenderingServer::get_singleton();
-	rs->canvas_item_clear(found->value.first);
-	rs->free_rid(found->value.first);
+	rs->canvas_item_clear(found->value.canvas_item);
+	rs->free_rid(found->value.canvas_item);
 
-	canvas_items.erase(p_mesh_rid);
+	render_states_2d.erase(p_mesh_rid);
 }
 
-void PKScene::update(float p_delta_time, CFloat4x4 &p_mat_wv, CFloat4x4 &p_mat_wvp) {
+void PKScene::update(float p_delta_time, const CFloat4x4 &p_mat_wv, const CFloat4x4 &p_mat_wvp, const CUint2 &p_viewport_dimensions, const CFloat3 &p_view_velocity) {
 	scene_views[0].m_InvViewMatrix = p_mat_wv.Inverse();
-	particle_medium_collection->UpdateView(0, p_mat_wv, p_mat_wvp);
+	particle_medium_collection->UpdateView(0, p_mat_wv, p_mat_wvp, p_viewport_dimensions, p_view_velocity);
 
 	particle_medium_collection->Update(p_delta_time);
 	particle_medium_collection->UpdateFence();
 
-	_post_update_instances();
-	_post_update_canvas_items();
+	_post_update_3d();
+	_post_update_2d();
 }
 
 void PKScene::RayTracePacket(const Colliders::STraceFilter &p_trace_filter, const Colliders::SRayPacket &p_packet, const Colliders::STracePacket &p_results) {
@@ -214,16 +214,17 @@ void PKScene::RayTracePacket(const Colliders::STraceFilter &p_trace_filter, cons
 	}
 }
 
-void PKScene::_post_update_instances() {
+void PKScene::_post_update_3d() {
 	RenderingServer *rs = RenderingServer::get_singleton();
 
 	// Visual instances
-	for (auto it = visual_instances.begin(); it != visual_instances.end(); ++it) {
-		if (it->value.second) {
-			it->value.second = false;
+	for (auto it = render_states_3d.begin(); it != render_states_3d.end(); ++it) {
+		if (it->value.rendered_this_frame) {
+			it->value.rendered_this_frame = false;
 		} else {
 			// Batch drawer stopped updating: stop rendering it
-			rs->instance_set_scenario(it->value.first, RID());
+			it->value.scenario_id = RID();
+			rs->instance_set_scenario(it->value.visual_instance, it->value.scenario_id);
 		}
 	}
 
@@ -238,15 +239,17 @@ void PKScene::_post_update_instances() {
 	}
 }
 
-void PKScene::_post_update_canvas_items() {
+void PKScene::_post_update_2d() {
 	RenderingServer *rs = RenderingServer::get_singleton();
 
-	for (auto it = canvas_items.begin(); it != canvas_items.end(); ++it) {
-		if (it->value.second) {
-			it->value.second = false;
+	// Canvas items
+	for (auto it = render_states_2d.begin(); it != render_states_2d.end(); ++it) {
+		if (it->value.rendered_this_frame) {
+			it->value.rendered_this_frame = false;
 		} else {
 			// Batch drawer stopped updating: stop rendering it
-			rs->canvas_item_set_parent(it->value.first, RID());
+			it->value.canvas_id = RID();
+			rs->canvas_item_set_parent(it->value.canvas_item, it->value.canvas_id);
 		}
 	}
 

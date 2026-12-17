@@ -53,3 +53,11 @@ private:
 
 	uint32_t size = 0;
 };
+
+struct PKBufferAllocationPolicy {
+	const uint32_t level_count = 20;
+	const uint32_t base_pow = 9;
+
+	uint32_t level_to_size(uint32_t level);
+	uint32_t size_to_level(uint32_t size);
+};

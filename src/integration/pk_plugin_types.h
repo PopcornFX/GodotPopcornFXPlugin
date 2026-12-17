@@ -33,6 +33,15 @@ _FORCE_INLINE_ Vector3 to_gd(const CFloat3 &p_vec) {
 _FORCE_INLINE_ Vector4 to_gd(const CFloat4 &p_vec) {
 	return reinterpret<Vector4>(p_vec);
 }
+_FORCE_INLINE_ Vector2i to_gd(const CInt2 &p_vec) {
+	return reinterpret<Vector2i>(p_vec);
+}
+_FORCE_INLINE_ Vector3i to_gd(const CInt3 &p_vec) {
+	return reinterpret<Vector3i>(p_vec);
+}
+_FORCE_INLINE_ Vector4i to_gd(const CInt4 &p_vec) {
+	return reinterpret<Vector4i>(p_vec);
+}
 _FORCE_INLINE_ Quaternion to_gd(const CQuaternion &p_vec) {
 	return reinterpret<Quaternion>(p_vec);
 }
@@ -48,6 +57,15 @@ _FORCE_INLINE_ CFloat3 to_pk(const Vector3 &p_vec) {
 }
 _FORCE_INLINE_ CFloat4 to_pk(const Vector4 &p_vec) {
 	return reinterpret<CFloat4>(p_vec);
+}
+_FORCE_INLINE_ CInt2 to_pk(const Vector2i &p_vec) {
+	return reinterpret<CInt2>(p_vec);
+}
+_FORCE_INLINE_ CInt3 to_pk(const Vector3i &p_vec) {
+	return reinterpret<CInt3>(p_vec);
+}
+_FORCE_INLINE_ CInt4 to_pk(const Vector4i &p_vec) {
+	return reinterpret<CInt4>(p_vec);
 }
 _FORCE_INLINE_ CFloat4 to_pk(const Color &p_vec) {
 	return reinterpret<CFloat4>(p_vec);
@@ -222,3 +240,18 @@ struct SPopcornFXProjectSettings {
 	String source_pack_root;
 	float unit_pixel_size;
 };
+
+// COPIED FROM GODOT:
+/*
+ * The SNAME macro is used to speed up StringName creation, as it allows caching it after the first usage in a very efficient way.
+ * It should NOT be used everywhere, but instead in places where high performance is required and the creation of a StringName
+ * can be costly. Places where it should be used are:
+ * - Control::get_theme_*(<name> and Window::get_theme_*(<name> functions.
+ * - emit_signal(<name>,..) function
+ * - call_deferred(<name>,..) function
+ * - Comparisons to a StringName in overridden _set and _get methods.
+ *
+ * Use in places that can be called hundreds of times per frame (or more) is recommended, but this situation is very rare. If in doubt, do not use.
+ */
+
+#define SNAME(m_arg) ([]() -> const StringName & { static StringName sname = StringName(m_arg, true); return sname; })()

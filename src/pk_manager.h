@@ -45,6 +45,8 @@ public:
 
 	static PKManager *get_singleton() { return singleton; }
 
+	void update_settings();
+
 	// To avoid lifetime issues when renderer caches hold PKEffect references, z_index values are stored globally in here.
 	void set_effect_z_index(const String &p_effect_path, int p_z_index);
 	int get_effect_z_index(const String &p_effect_path);
@@ -69,7 +71,6 @@ protected:
 	void _update_audio_buffers();
 
 	void _add_setting_ifn(Variant::Type p_type, const String &p_name, PropertyHint p_hint, const char *p_hint_string, Variant p_default_value, bool p_requires_restart, bool p_is_internal);
-	void _update_settings();
 
 	void _integrate_into_engine(bool p_in_editor);
 	void _integrate_into_scene_tree();
@@ -77,6 +78,9 @@ protected:
 private:
 	const Viewport *_get_viewport_3d() const;
 	const Viewport *_get_viewport_2d() const;
+
+	Vector3 camera_3d_prev_position;
+	Vector2 camera_2d_prev_position;
 
 	HashMap<String, int> z_indexes; // <effect_path, z_index>. Accessed across threads by the batch drawers.
 	Threads::CRWLock z_index_lock;

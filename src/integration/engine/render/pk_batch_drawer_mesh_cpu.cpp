@@ -45,7 +45,7 @@ bool PKBatchDrawerMeshCPU::Setup(const CRendererDataBase *p_renderer, const CPar
 	}
 
 	RS *rs = RS::get_singleton();
-	rd = rs->get_rendering_device();
+	has_rd = (rs->get_rendering_device() != nullptr);
 
 	// Create material
 	shader_mat = &owner_scene->get_or_create_shader_material(p_renderer);
@@ -58,16 +58,18 @@ bool PKBatchDrawerMeshCPU::Setup(const CRendererDataBase *p_renderer, const CPar
 	rs->multimesh_set_mesh(multimesh, shader_mat->mesh->get_rid());
 
 	if (render_mode == PKRender::RENDER_MODE_3D) {
-		const RID instance = owner_scene->get_or_create_visual_instance(multimesh).first;
+		const RID instance = owner_scene->get_or_create_render_state_3d(multimesh).visual_instance;
 		rs->instance_set_base(instance, multimesh);
 		shader_mat->apply_to_visual_instance(instance);
 	}
 
 	if (render_mode == PKRender::RENDER_MODE_2D) {
-		const RID canvas_item = owner_scene->get_or_create_canvas_item(multimesh).first;
+		const RID canvas_item = owner_scene->get_or_create_render_state_2d(multimesh).canvas_item;
 		rs->canvas_item_add_multimesh(canvas_item, multimesh);
 		rs->canvas_item_set_material(canvas_item, shader_mat->material->get_rid());
 	}
+
+	transform_width = (render_mode == PKRender::RENDER_MODE_3D ? 12 : 8);
 
 #ifdef PK_DEBUG_AABB
 	aabb_debug.init(owner_scene);
@@ -80,9 +82,9 @@ bool PKBatchDrawerMeshCPU::Setup(const CRendererDataBase *p_renderer, const CPar
 void PKBatchDrawerMeshCPU::Destroy() {
 	if (owner_scene != nullptr) {
 		if (render_mode == PKRender::RENDER_MODE_3D) {
-			owner_scene->clear_visual_instance(multimesh);
+			owner_scene->clear_render_state_3d(multimesh);
 		} else {
-			owner_scene->clear_canvas_item(multimesh);
+			owner_scene->clear_render_state_2d(multimesh);
 		}
 #ifdef PK_DEBUG_AABB
 		aabb_debug.destroy(owner_scene);
@@ -121,21 +123,36 @@ bool PKBatchDrawerMeshCPU::AllocBuffers(SRenderContext &p_ctx) {
 	PKGD_ASSERT(m_DrawPass->m_TotalParticleCount == m_BB_Mesh.TotalParticleCount());
 	particle_count = m_DrawPass->m_TotalParticleCount;
 
-	instanced_matrices.Resize(particle_count);
-
-	int transform_width = 12;
-	RS::MultimeshTransformFormat transform_format = RS::MULTIMESH_TRANSFORM_3D;
-	if (render_mode == PKRender::RENDER_MODE_2D) {
-		transform_width = 8;
-		transform_format = RS::MULTIMESH_TRANSFORM_2D;
-	}
-	if (rd != nullptr) {
-		instanced_transforms_rd.resize(particle_count * sizeof(float) * transform_width);
+	// Allocate more elements than necessary to realloc less often
+	uint32_t particle_count_padded = particle_count;
+	if (has_rd) {
+		PKBufferAllocationPolicy policy;
+		const uint32_t level = policy.size_to_level(particle_count);
+		particle_count_padded = policy.level_to_size(CLAMP(level, 0, policy.level_count - 1));
 	} else {
-		instanced_transforms_compat.resize(particle_count * transform_width);
+		particle_count_padded = Mem::Align(particle_count, transform_buffer_padding);
 	}
 
-	RS::get_singleton()->multimesh_allocate_data(multimesh, particle_count, transform_format);
+	// If RenderingDevice is available, never shrink allocated sizes
+	const bool realloc_multimesh = (has_rd
+					? particle_count_alloc < particle_count_padded
+					: particle_count_alloc != particle_count_padded);
+
+	if (realloc_multimesh) {
+		particle_count_alloc = particle_count_padded;
+
+		instanced_matrices.Resize(particle_count_alloc);
+		if (has_rd) {
+			instanced_transforms_rd.resize(particle_count_alloc * transform_width * sizeof(float));
+		} else {
+			instanced_transforms_compat.resize(particle_count_alloc * transform_width);
+		}
+
+		const RS::MultimeshTransformFormat transform_format = (render_mode == PKRender::RENDER_MODE_3D ? RS::MULTIMESH_TRANSFORM_3D : RS::MULTIMESH_TRANSFORM_2D);
+		RS::get_singleton()->multimesh_allocate_data(multimesh, particle_count_alloc, transform_format);
+	}
+
+	RS::get_singleton()->multimesh_set_visible_instances(multimesh, particle_count);
 
 	// Additional inputs
 	if (m_DrawPass->m_IsNewFrame) {
@@ -215,7 +232,7 @@ bool PKBatchDrawerMeshCPU::MapBuffers(SRenderContext &p_ctx) {
 }
 
 bool PKBatchDrawerMeshCPU::UnmapBuffers(SRenderContext &p_ctx) {
-	float *mapped_transforms = rd != nullptr ? reinterpret_cast<float *>(instanced_transforms_rd.ptrw()) : instanced_transforms_compat.ptrw();
+	float *mapped_transforms = has_rd ? reinterpret_cast<float *>(instanced_transforms_rd.ptrw()) : instanced_transforms_compat.ptrw();
 	const CFloat4x4 *matrices_ptr = instanced_matrices.RawDataPointer();
 	if (render_mode == PKRender::RENDER_MODE_3D) {
 		for (uint32_t i = 0; i < particle_count; ++i) {
@@ -281,7 +298,7 @@ bool PKBatchDrawerMeshCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawCallDe
 		mesh_bbox.position.y = -mesh_bbox.position.y - mesh_bbox.size.y;
 
 		// Apply bbox as a custom rect directly
-		const RID canvas_item = owner_scene->get_or_create_canvas_item(multimesh).first;
+		const RID canvas_item = owner_scene->get_or_create_render_state_2d(multimesh).canvas_item;
 		rs->canvas_item_set_custom_rect(canvas_item, true, Rect2(Vector2(mesh_bbox.position.x, mesh_bbox.position.y), Vector2(mesh_bbox.size.x, mesh_bbox.size.y)));
 
 		// Compute z-index
@@ -292,12 +309,12 @@ bool PKBatchDrawerMeshCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawCallDe
 
 	rs->multimesh_set_custom_aabb(multimesh, mesh_bbox);
 
-	// Directly update the multimesh's GPU instance transforms buffer with our data
-	if (rd != nullptr) {
+	if (has_rd) {
+		// Partially update transforms buffer with currently active data
 		const RID instances_buffer = rs->multimesh_get_buffer_rd_rid(multimesh);
-		rd->buffer_update(instances_buffer, 0, instanced_transforms_rd.size(), instanced_transforms_rd);
+		rs->get_rendering_device()->buffer_update(instances_buffer, 0, particle_count * transform_width * sizeof(float), instanced_transforms_rd);
 	} else {
-		// Compatibility or headless.
+		// Compatibility or headless: have to write the whole buffer width
 		rs->multimesh_set_buffer(multimesh, instanced_transforms_compat);
 	}
 
@@ -312,13 +329,19 @@ bool PKBatchDrawerMeshCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawCallDe
 
 	// Request the rendering of our mesh
 	if (render_mode == PKRender::RENDER_MODE_3D) {
-		Pair<RID, bool> &instance = owner_scene->get_or_create_visual_instance(multimesh);
-		rs->instance_set_scenario(instance.first, render_context.scenario_id);
-		instance.second = true; // Tell scene that the instance was rendered this frame
+		PKRenderState3D &render_state = owner_scene->get_or_create_render_state_3d(multimesh);
+		if (render_state.scenario_id != render_context.scenario_id) {
+			render_state.scenario_id = render_context.scenario_id;
+			rs->instance_set_scenario(render_state.visual_instance, render_state.scenario_id);
+		}
+		render_state.rendered_this_frame = true;
 	} else {
-		Pair<RID, bool> &canvas_item = owner_scene->get_or_create_canvas_item(multimesh);
-		rs->canvas_item_set_parent(canvas_item.first, render_context.canvas_id);
-		canvas_item.second = true; // Tell scene that the canvas item was rendered this frame
+		PKRenderState2D &render_state = owner_scene->get_or_create_render_state_2d(multimesh);
+		if (render_state.canvas_id != render_context.canvas_id) {
+			render_state.canvas_id = render_context.canvas_id;
+			rs->canvas_item_set_parent(render_state.canvas_item, render_state.canvas_id);
+		}
+		render_state.rendered_this_frame = true;
 	}
 
 #ifdef PK_DEBUG_AABB
@@ -351,6 +374,14 @@ String PKBatchDrawerMeshCPU::_get_additional_stream_offset_name(AdditionalStream
 			return "alpha_mask_1_animation_cursor";
 		case STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2:
 			return "alpha_mask_2_animation_cursor";
+		case STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1:
+			return "uv_distortions_1_animation_cursor";
+		case STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2:
+			return "uv_distortions_2_animation_cursor";
+		case STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR:
+			return "dissolve_animation_cursor";
+		case STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS:
+			return "emissive_ramp_v_axis";
 		default:
 			return "";
 	}
@@ -387,6 +418,14 @@ bool PKBatchDrawerMeshCPU::_is_additional_input_supported(const CStringId &p_inp
 			r_stream_offset_type = STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR1;
 		} else if (p_input_name == BasicRendererProperties::SID_AlphaMasks_Mask2AnimationCursor()) {
 			r_stream_offset_type = STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2;
+		} else if (p_input_name == BasicRendererProperties::SID_UVDistortions_Distortion1AnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1;
+		} else if (p_input_name == BasicRendererProperties::SID_UVDistortions_Distortion2AnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2;
+		} else if (p_input_name == BasicRendererProperties::SID_Dissolve_DissolveAnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR;
+		} else if (p_input_name == CStringId("EmissiveRamp.RampVAxis")) { // TODO use a proper method from BasicRendererProperties to retrieve the emissive ramp v axis
+			r_stream_offset_type = STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS;
 		}
 	}
 	return r_stream_offset_type != AdditionalStreamOffsets::STREAM_OFFSET_MAX;

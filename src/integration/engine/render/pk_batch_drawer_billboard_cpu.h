@@ -5,7 +5,6 @@
 #pragma once
 
 #include "godot_cpp/classes/array_mesh.hpp"
-#include "pk_render.h"
 
 #include "integration/pk_sdk.h"
 
@@ -14,6 +13,7 @@
 #include "core/pk_shader_material.h"
 #include "integration/engine/render/pk_render_type_policies.h"
 #include "integration/engine/render/pk_render_utils.h"
+#include "pk_render.h"
 
 #include <pk_render_helpers/include/batch_jobs/rh_batch_jobs_billboard_cpu.h>
 #include <pk_render_helpers/include/draw_requests/rh_draw_requests.h>
@@ -50,6 +50,10 @@ private:
 		STREAM_OFFSET_TRANSFORM_UVS_SCALES,
 		STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR1,
 		STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2,
+		STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1,
+		STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2,
+		STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR,
+		STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS,
 		STREAM_OFFSET_MAX
 	};
 
@@ -63,6 +67,7 @@ private:
 	void _clear_stream_offsets();
 
 	PKRender::RenderMode render_mode;
+	bool has_rd;
 
 	const uint32_t mesh_buffers_padding = 1024;
 
@@ -71,13 +76,14 @@ private:
 	uint32_t vtx_count = 0; // Total number of billboarded vertices
 	uint32_t idx_count_alloc = 0; // Total number of indices allocated in the index buffer
 	uint32_t vtx_count_alloc = 0; // Total number of vertices allocated in the vertex buffer
+	uint32_t idx_count_prev = 0; // Total number of billboarded indices last frame
 
 	uint64_t mesh_format = 0;
-	uint32_t idx_stride = 0; // Size of an index
-	uint32_t atb_stride = 0; // Size of an attribute (texture coords)
-	uint32_t vtx_stride = 0; // Size of a vertex
-	uint32_t nrm_tan_stride = 0; // Size of a normal and a tangent combined
-	uint32_t vnt_stride = 0; // Size of a vertex, a normal and a tangent combined
+	uint32_t idx_stride = 0; // Byte size of an index
+	uint32_t atb_stride = 0; // Byte size of an attribute (texture coords)
+	uint32_t vtx_stride = 0; // Byte size of a vertex
+	uint32_t nrm_tan_stride = 0; // Byte size of a normal and a tangent combined
+	uint32_t vnt_stride = 0; // Byte size of a vertex, a normal and a tangent combined
 
 	bool large_indices = false;
 	bool realloc_surface = false; // Reset every frame, used to choose whether to update surface data or realloc it entirely
@@ -96,8 +102,8 @@ private:
 	TArray<CFloat2, TArrayAligned16> texcoords2; // CPU texcoords2. Copied to atb_array in UnmapBuffers to give an aligned buffer to popcorn as the billboarding slow path is unmaintained.
 	TArray<CFloat2, TArrayAligned16> rawtexcoords; // CPU rawtexcoords. Copied to atb_array in UnmapBuffers to give an aligned buffer to popcorn as the billboarding slow path is unmaintained.
 	PKPackedByteArray atb_array; // CPU attribute array (texture coords)
-	PKPackedByteArray vtx_array; // CPU vertex array (contains packed normals/tangents)
-	PKPackedByteArray nrm_tan_array; // CPU normal/tangent array (used for billboarding non-packed vectors)
+	PKPackedByteArray vtx_array; // CPU vertex array (contains packed normals/tangents if !has_rd)
+	PKPackedByteArray nrm_tan_array; // CPU normal/tangent array (used for billboarding non-packed vectors, overwritten with packed normals/tangents if has_rd)
 
 	PKBuffer sim_data;
 	TArray<PKAdditionalInput> additional_inputs;

@@ -11,7 +11,9 @@ namespace godot {
 class PKPackedByteArray : public PackedByteArray {
 public:
 	bool resize_aligned(int64_t p_new_size, uint32_t p_align_size_on);
-	void clear_slack_data(int64_t p_used_size);
+
+	// Set p_clear_size > 0 to clear that number of bytes at most
+	void clear_slack_data(int64_t p_used_size, int64_t p_clear_size = 0);
 
 	void encode_vector2(int64_t p_byte_offset, Vector2 p_value);
 	void encode_vector3(int64_t p_byte_offset, Vector3 p_value);

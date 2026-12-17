@@ -31,6 +31,8 @@
 #include "integration/internal/pk_scene.h"
 #include "integration/pk_plugin.h"
 #include "scene/pk_emitter_2d.h"
+#include "scene/pk_emitter_3d.h"
+#include "scene/pk_emitter_control.h"
 
 using namespace godot;
 
@@ -45,7 +47,7 @@ void PKManager::init() {
 		return;
 	}
 
-	_update_settings();
+	update_settings();
 
 	// In the editor, we need to delay the initialization of the plugin to let Godot init everything necessary first
 	if (in_editor) {
@@ -233,7 +235,9 @@ void PKManager::_process(double p_delta) {
 	if (vp_3d != nullptr) {
 		const Camera3D *camera_3d = vp_3d->get_camera_3d();
 		if (camera_3d != nullptr) {
-			PKPlugin::get_singleton()->update_3d(p_delta, camera_3d->get_camera_transform().inverse(), camera_3d->get_camera_projection());
+			const Vector3 cam_position = camera_3d->get_global_position();
+			PKPlugin::get_singleton()->update_3d(p_delta, camera_3d->get_camera_transform().inverse(), camera_3d->get_camera_projection(), vp_3d->get_visible_rect().size, cam_position - camera_3d_prev_position);
+			camera_3d_prev_position = cam_position;
 		}
 	}
 
@@ -243,12 +247,15 @@ void PKManager::_process(double p_delta) {
 		if (camera_2d != nullptr) {
 			Transform2D transform;
 			transform.columns[2] = -camera_2d->get_screen_center_position();
-			PKPlugin::get_singleton()->update_2d(p_delta, transform);
+			const Vector2 cam_position = camera_2d->get_global_position();
+			PKPlugin::get_singleton()->update_2d(p_delta, transform, vp_2d->get_visible_rect().size, cam_position - camera_2d_prev_position);
+			camera_2d_prev_position = cam_position;
 		} else {
 			Transform2D transform;
-			const Vector2 screen_center = vp_2d->get_visible_rect().size / 2.0;
+			const Size2 viewport_size = vp_2d->get_visible_rect().size;
+			const Vector2 screen_center = viewport_size / 2.0;
 			transform.columns[2] = -vp_2d->get_global_canvas_transform().affine_inverse().xform(screen_center);
-			PKPlugin::get_singleton()->update_2d(p_delta, transform);
+			PKPlugin::get_singleton()->update_2d(p_delta, transform, viewport_size, Vector2());
 		}
 	}
 
@@ -486,20 +493,20 @@ void PKManager::_add_setting_ifn(Variant::Type p_type, const String &p_name, Pro
 	settings->set_as_basic(p_name, true);
 }
 
-void PKManager::_update_settings() {
-#if TOOLS_ENABLED
+void PKManager::update_settings() {
 	// Runtime
 	_add_setting_ifn(Variant::INT, "popcornfx/runtime/default_emitter_transform_mode", PROPERTY_HINT_ENUM, "Global,Local", 0, true, false);
 	_add_setting_ifn(Variant::INT, "popcornfx/runtime/max_audio_sources_count_per_clip", PROPERTY_HINT_RANGE, "0, 64", 8, false, false);
+	// 2D
+	_add_setting_ifn(Variant::FLOAT, "popcornfx/2d/unit_pixel_size", PROPERTY_HINT_NONE, "", 100, true, false);
+	// Internal
+	_add_setting_ifn(Variant::STRING, "popcornfx/internal/source_pack_root", PROPERTY_HINT_NONE, "", "", false, true);
+#if TOOLS_ENABLED
 	// Editor
 	_add_setting_ifn(Variant::STRING, "popcornfx/editor/source_pack", PROPERTY_HINT_FILE, "*.pkproj", "res://", true, false);
 	_add_setting_ifn(Variant::BOOL, "popcornfx/editor/debug_baked_effects", PROPERTY_HINT_NONE, "", false, true, false);
-	// 2D
-	_add_setting_ifn(Variant::FLOAT, "popcornfx/2d/unit_pixel_size", PROPERTY_HINT_NONE, "", 100, true, false);
 	// Export
-	_add_setting_ifn(Variant::BOOL, "popcornfx/export/raw_export_dependencies", PROPERTY_HINT_NONE, "", true, false, false);
-	// Internal
-	_add_setting_ifn(Variant::STRING, "popcornfx/internal/source_pack_root", PROPERTY_HINT_NONE, "", "", false, true);
+	_add_setting_ifn(Variant::BOOL, "popcornfx/export/raw_export_dependencies", PROPERTY_HINT_NONE, "", false, false, false);
 #endif
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	PKPlugin *pkfx_plugin = PKPlugin::get_singleton();

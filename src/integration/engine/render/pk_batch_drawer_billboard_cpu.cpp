@@ -38,20 +38,26 @@ bool PKBatchDrawerBillboardCPU::Setup(const CRendererDataBase *p_renderer, const
 		return false;
 	}
 
+	RS *rs = RS::get_singleton();
+#if GODOT_VERSION_MAJOR > 4 || (GODOT_VERSION_MAJOR == 4 && GODOT_VERSION_MINOR >= 8)
+	has_rd = (rs->get_rendering_device() != nullptr);
+#else
+	has_rd = false;
+#endif
+
 	// Init mesh, then create and link with visual instance or canvas item
 	mesh.instantiate();
 	const RID mesh_rid = mesh->get_rid();
 	shader_mat = &owner_scene->get_or_create_shader_material(p_renderer);
 
-	RS *rs = RS::get_singleton();
 	if (render_mode == PKRender::RENDER_MODE_3D) {
-		const RID instance = owner_scene->get_or_create_visual_instance(mesh_rid).first;
+		const RID instance = owner_scene->get_or_create_render_state_3d(mesh_rid).visual_instance;
 		rs->instance_set_base(instance, mesh_rid);
 		shader_mat->apply_to_visual_instance(instance);
 	}
 
 	if (render_mode == PKRender::RENDER_MODE_2D) {
-		const RID canvas_item = owner_scene->get_or_create_canvas_item(mesh_rid).first;
+		const RID canvas_item = owner_scene->get_or_create_render_state_2d(mesh_rid).canvas_item;
 		rs->canvas_item_add_mesh(canvas_item, mesh_rid);
 		rs->canvas_item_set_material(canvas_item, shader_mat->material->get_rid());
 	}
@@ -74,9 +80,9 @@ bool PKBatchDrawerBillboardCPU::Setup(const CRendererDataBase *p_renderer, const
 void PKBatchDrawerBillboardCPU::Destroy() {
 	if (owner_scene != nullptr) {
 		if (render_mode == PKRender::RENDER_MODE_3D) {
-			owner_scene->clear_visual_instance(mesh->get_rid());
+			owner_scene->clear_render_state_3d(mesh->get_rid());
 		} else {
-			owner_scene->clear_canvas_item(mesh->get_rid());
+			owner_scene->clear_render_state_2d(mesh->get_rid());
 		}
 #ifdef PK_DEBUG_AABB
 		aabb_debug.destroy(owner_scene);
@@ -122,12 +128,19 @@ bool PKBatchDrawerBillboardCPU::AllocBuffers(SRenderContext &p_ctx) {
 
 	PKGD_ASSERT(m_DrawPass->m_TotalParticleCount == m_BB_Billboard.TotalParticleCount());
 	particle_count = m_DrawPass->m_TotalParticleCount;
-	vtx_count = m_BB_Billboard.TotalVertexCount();
+	idx_count_prev = idx_count;
 	idx_count = m_BB_Billboard.TotalIndexCount();
+	vtx_count = m_BB_Billboard.TotalVertexCount();
 	const RS *rs = RS::get_singleton();
 
 	const uint64_t prev_mesh_format = mesh_format;
 	mesh_format = 0;
+
+#if GODOT_VERSION_MAJOR > 4 || (GODOT_VERSION_MAJOR == 4 && GODOT_VERSION_MINOR >= 8)
+	if (has_rd) {
+		mesh_format |= RS::ARRAY_FLAG_USE_STORAGE_BUFFER;
+	}
+#endif
 
 	// -----------------------------------------
 	// View independent inputs:
@@ -195,19 +208,31 @@ bool PKBatchDrawerBillboardCPU::AllocBuffers(SRenderContext &p_ctx) {
 	}
 
 	// Allocate more elements than necessary to realloc less often
-	// Indices are aligned on 3 because using PRIMITIVE_TRIANGLES requires 3 elements per primitive
-	const uint32_t idx_count_padded = Mem::Align(Mem::Align(idx_count, mesh_buffers_padding), 3);
-	const uint32_t vtx_count_padded = Mem::Align(vtx_count, mesh_buffers_padding);
+	uint32_t idx_count_padded = idx_count;
+	uint32_t vtx_count_padded = vtx_count;
+	if (has_rd) {
+		PKBufferAllocationPolicy policy;
+		const uint32_t idx_level = policy.size_to_level(idx_count);
+		const uint32_t vtx_level = policy.size_to_level(vtx_count);
+		idx_count_padded = policy.level_to_size(CLAMP(idx_level, 0, policy.level_count - 1));
+		vtx_count_padded = policy.level_to_size(CLAMP(vtx_level, 0, policy.level_count - 1));
+	} else {
+		idx_count_padded = Mem::Align(idx_count, mesh_buffers_padding);
+		vtx_count_padded = Mem::Align(vtx_count, mesh_buffers_padding);
+	}
+	// Align indices on 3 because using PRIMITIVE_TRIANGLES requires 3 elements per primitive
+	idx_count_padded = Mem::Align(idx_count_padded, 3);
 
+	// If RenderingDevice is available, never shrink allocated sizes
 	realloc_surface = (mesh_format != prev_mesh_format) ||
-			(idx_count_alloc != idx_count_padded) ||
-			(vtx_count_alloc != vtx_count_padded);
+			(has_rd ? idx_count_alloc < idx_count_padded : idx_count_alloc != idx_count_padded) ||
+			(has_rd ? vtx_count_alloc < vtx_count_padded : vtx_count_alloc != vtx_count_padded);
 
 	if (realloc_surface) {
 		idx_count_alloc = idx_count_padded;
 		vtx_count_alloc = vtx_count_padded;
 
-		// Get element strides (done for every frame since it varies based on vertex count)
+		// Get element strides
 		idx_stride = rs->mesh_surface_get_format_index_stride(mesh_format, vtx_count_alloc);
 		atb_stride = rs->mesh_surface_get_format_attribute_stride(mesh_format, vtx_count_alloc);
 		vtx_stride = rs->mesh_surface_get_format_vertex_stride(mesh_format, vtx_count_alloc);
@@ -216,7 +241,10 @@ bool PKBatchDrawerBillboardCPU::AllocBuffers(SRenderContext &p_ctx) {
 		large_indices = (idx_stride == sizeof(uint32_t));
 
 		// Resize index, UV0/UV1, and vertex/normal/tangent arrays
-		idx_array.resize(idx_count_alloc * idx_stride);
+		if (idx_array.size() != idx_count_alloc * idx_stride) {
+			idx_array.resize(idx_count_alloc * idx_stride);
+			idx_array.clear_slack_data(idx_count * idx_stride);
+		}
 		if (_should_gen_input(Drawers::GenInput_UV0)) {
 			texcoords.Resize(vtx_count_alloc);
 		}
@@ -227,7 +255,7 @@ bool PKBatchDrawerBillboardCPU::AllocBuffers(SRenderContext &p_ctx) {
 			rawtexcoords.Resize(vtx_count_alloc);
 		}
 		atb_array.resize(vtx_count_alloc * atb_stride);
-		vtx_array.resize(vtx_count_alloc * vnt_stride);
+		vtx_array.resize(vtx_count_alloc * (has_rd ? vtx_stride : vnt_stride));
 
 		// Resize intermediary buffer of non-packed float4 normals and tangents
 		if (nrm_tan_stride > 0) {
@@ -398,6 +426,13 @@ bool PKBatchDrawerBillboardCPU::MapBuffers(SRenderContext &p_ctx) {
 }
 
 bool PKBatchDrawerBillboardCPU::UnmapBuffers(SRenderContext &p_ctx) {
+	// Clear unused indices at the end of the index buffer
+	if (idx_count_prev > idx_count) {
+		const uint32_t idx_bytes = idx_count * idx_stride;
+		const uint32_t idx_bytes_prev = idx_count_prev * idx_stride;
+		idx_array.clear_slack_data(idx_bytes, idx_bytes_prev - idx_bytes);
+	}
+
 	// Write normals and tangents at the end of the vertex buffer
 	if (nrm_tan_stride > 0) {
 		const uint32_t write_offset = vtx_count_alloc * vtx_stride;
@@ -428,12 +463,15 @@ bool PKBatchDrawerBillboardCPU::UnmapBuffers(SRenderContext &p_ctx) {
 				packed[2] = 65535;
 			}
 
-			memcpy(&vtx_array[write_offset + i * nrm_tan_stride], packed, 8);
+			if (has_rd) {
+				// Overwrite the start of the normal/tangent array with the packed data
+				memcpy(&nrm_tan_array[i * nrm_tan_stride], packed, 8);
+			} else {
+				// Version < 4.8 or compatibility or headless: write packed normals/tangents at the end of the vertex array
+				memcpy(&vtx_array[write_offset + i * nrm_tan_stride], packed, 8);
+			}
 		}
 	}
-
-	// Clear unused indices at the end of the index buffer
-	idx_array.clear_slack_data(idx_count * idx_stride);
 
 	const bool needs_uv1 = _should_gen_input(Drawers::GenInput_UV1);
 	const bool needs_rawuv0 = _should_gen_input(Drawers::GenInput_RawUV0);
@@ -517,7 +555,7 @@ bool PKBatchDrawerBillboardCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawC
 		mesh_bbox.position.y = -mesh_bbox.position.y - mesh_bbox.size.y;
 
 		// Apply bbox as a custom rect directly
-		const RID canvas_item = owner_scene->get_or_create_canvas_item(mesh_rid).first;
+		const RID canvas_item = owner_scene->get_or_create_render_state_2d(mesh_rid).canvas_item;
 		rs->canvas_item_set_custom_rect(canvas_item, true, Rect2(Vector2(mesh_bbox.position.x, mesh_bbox.position.y), Vector2(mesh_bbox.size.x, mesh_bbox.size.y)));
 
 		// Compute z-index
@@ -535,7 +573,15 @@ bool PKBatchDrawerBillboardCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawC
 		surface["vertex_count"] = vtx_count_alloc;
 		surface["index_data"] = idx_array;
 		surface["attribute_data"] = atb_array;
-		surface["vertex_data"] = vtx_array;
+		if (has_rd && nrm_tan_stride > 0) {
+			// Horrible disgusting triple-copy... If only we had array views :sob:
+			// Somewhat okay because we don't realloc too often with RenderingDevice
+			PackedByteArray tmp_array(vtx_array);
+			tmp_array.append_array(nrm_tan_array.slice(0, vtx_count_alloc * nrm_tan_stride));
+			surface["vertex_data"] = tmp_array;
+		} else {
+			surface["vertex_data"] = vtx_array;
+		}
 		surface["aabb"] = mesh_bbox;
 
 		mesh->clear_surfaces();
@@ -552,20 +598,44 @@ bool PKBatchDrawerBillboardCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawC
 
 		const bool update_attributes = _should_gen_input(Drawers::GenInput_UV0) || _should_gen_input(Drawers::GenInput_UV1) || _should_gen_input(Drawers::GenInput_RawUV0);
 
-		if (update_indices) {
-			rs->mesh_surface_update_index_region(mesh_rid, 0, 0, idx_array);
-		}
-		if (update_vertices) {
-			rs->mesh_surface_update_vertex_region(mesh_rid, 0, 0, vtx_array);
-		}
-		if (update_attributes) {
-			rs->mesh_surface_update_attribute_region(mesh_rid, 0, 0, atb_array);
+#if GODOT_VERSION_MAJOR > 4 || (GODOT_VERSION_MAJOR == 4 && GODOT_VERSION_MINOR >= 8)
+		if (has_rd) {
+			// Partially update mesh buffers with currently active data
+			RenderingDevice *rd = rs->get_rendering_device();
+			if (update_indices) {
+				const RID index_buffer = rs->mesh_surface_get_index_buffer_rd_rid(mesh_rid, 0);
+				rd->buffer_update(index_buffer, 0, MAX(idx_count, idx_count_prev) * idx_stride, idx_array);
+			}
+			if (update_vertices) {
+				const RID vertex_buffer = rs->mesh_surface_get_vertex_buffer_rd_rid(mesh_rid, 0);
+				rd->buffer_update(vertex_buffer, 0, vtx_count * vtx_stride, vtx_array);
+				if (nrm_tan_stride > 0) {
+					rd->buffer_update(vertex_buffer, vtx_count_alloc * vtx_stride, vtx_count * nrm_tan_stride, nrm_tan_array);
+				}
+			}
+			if (update_attributes) {
+				const RID attribute_buffer = rs->mesh_surface_get_attribute_buffer_rd_rid(mesh_rid, 0);
+				rd->buffer_update(attribute_buffer, 0, vtx_count * atb_stride, atb_array);
+			}
+		} else
+#endif
+		{
+			// Version < 4.8 or compatibility or headless: have to write the whole buffer width
+			if (update_indices) {
+				rs->mesh_surface_update_index_region(mesh_rid, 0, 0, idx_array);
+			}
+			if (update_vertices) {
+				rs->mesh_surface_update_vertex_region(mesh_rid, 0, 0, vtx_array);
+			}
+			if (update_attributes) {
+				rs->mesh_surface_update_attribute_region(mesh_rid, 0, 0, atb_array);
+			}
 		}
 	}
 
 	// Set shader parameters
 	shader_mat->bind_material_properties(renderer_cache);
-	shader_mat->material->set_shader_parameter("in_total_particle_count", vtx_count);
+	shader_mat->material->set_shader_parameter("in_total_vertex_count", vtx_count);
 	shader_mat->material->set_shader_parameter("in_tex_sim_data", sim_data.get_srv());
 	for (uint32_t i_input = 0; i_input < STREAM_OFFSET_MAX; ++i_input) {
 		const String name = "in_offset_" + _get_additional_stream_offset_name((AdditionalStreamOffsets)i_input);
@@ -575,13 +645,19 @@ bool PKBatchDrawerBillboardCPU::EmitDrawCall(SRenderContext &p_ctx, const SDrawC
 
 	// Request the rendering of our mesh
 	if (render_mode == PKRender::RENDER_MODE_3D) {
-		Pair<RID, bool> &instance = owner_scene->get_or_create_visual_instance(mesh_rid);
-		rs->instance_set_scenario(instance.first, render_context.scenario_id);
-		instance.second = true; // Tell scene that the instance was rendered this frame
+		PKRenderState3D &render_state = owner_scene->get_or_create_render_state_3d(mesh_rid);
+		if (render_state.scenario_id != render_context.scenario_id) {
+			render_state.scenario_id = render_context.scenario_id;
+			rs->instance_set_scenario(render_state.visual_instance, render_state.scenario_id);
+		}
+		render_state.rendered_this_frame = true;
 	} else {
-		Pair<RID, bool> &canvas_item = owner_scene->get_or_create_canvas_item(mesh_rid);
-		rs->canvas_item_set_parent(canvas_item.first, render_context.canvas_id);
-		canvas_item.second = true; // Tell scene that the canvas item was rendered this frame
+		PKRenderState2D &render_state = owner_scene->get_or_create_render_state_2d(mesh_rid);
+		if (render_state.canvas_id != render_context.canvas_id) {
+			render_state.canvas_id = render_context.canvas_id;
+			rs->canvas_item_set_parent(render_state.canvas_item, render_state.canvas_id);
+		}
+		render_state.rendered_this_frame = true;
 	}
 
 #ifdef PK_DEBUG_AABB
@@ -614,6 +690,14 @@ String PKBatchDrawerBillboardCPU::_get_additional_stream_offset_name(AdditionalS
 			return "alpha_mask_1_animation_cursor";
 		case STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2:
 			return "alpha_mask_2_animation_cursor";
+		case STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1:
+			return "uv_distortions_1_animation_cursor";
+		case STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2:
+			return "uv_distortions_2_animation_cursor";
+		case STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR:
+			return "dissolve_animation_cursor";
+		case STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS:
+			return "emissive_ramp_v_axis";
 		default:
 			return "";
 	}
@@ -661,6 +745,14 @@ bool PKBatchDrawerBillboardCPU::_is_additional_input_supported(const CStringId &
 			r_stream_offset_type = STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR1;
 		} else if (p_input_name == BasicRendererProperties::SID_AlphaMasks_Mask2AnimationCursor()) {
 			r_stream_offset_type = STREAM_OFFSET_ALPHA_MASKS_ANIMATION_CURSOR2;
+		} else if (p_input_name == BasicRendererProperties::SID_UVDistortions_Distortion1AnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR1;
+		} else if (p_input_name == BasicRendererProperties::SID_UVDistortions_Distortion2AnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_UV_DISTORTIONS_ANIMATION_CURSOR2;
+		} else if (p_input_name == BasicRendererProperties::SID_Dissolve_DissolveAnimationCursor()) {
+			r_stream_offset_type = STREAM_OFFSET_DISSOLVE_ANIMATION_CURSOR;
+		} else if (p_input_name == CStringId("EmissiveRamp.RampVAxis")) { // TODO use a proper method from BasicRendererProperties to retrieve the emissive ramp v axis
+			r_stream_offset_type = STREAM_OFFSET_EMISSIVE_RAMP_V_AXIS;
 		}
 	}
 	return r_stream_offset_type != STREAM_OFFSET_MAX;

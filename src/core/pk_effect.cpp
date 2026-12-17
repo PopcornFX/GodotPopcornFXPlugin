@@ -133,7 +133,7 @@ String ResourceFormatLoaderPKEffect::_get_resource_type(const String &p_path) co
 
 PackedStringArray ResourceFormatLoaderPKEffect::_get_dependencies(const String &p_path, bool p_add_types) const {
 	PackedStringArray dependencies;
-	dependencies.append("res://addons/popcornfx/popcornfx.gdextension"); // No other way to export an extension properly
+	dependencies.append(PKPlugin::get_singleton()->get_addon_path("popcornfx.gdextension")); // No other way to export an extension properly
 	const CString &source_pack = PKPlugin::get_singleton()->get_project_settings()->source_pack_root_dir();
 	Ref<PKEffect> r_effect;
 	r_effect.instantiate();

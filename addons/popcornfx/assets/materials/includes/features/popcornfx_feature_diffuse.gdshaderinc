@@ -6,7 +6,7 @@ varying vec4 var_diffuse_color;
 #else
 varying flat vec4 var_diffuse_color;
 #endif
-uniform sampler2D in_tex_diffuse : source_color;
+uniform sampler2D in_tex_diffuse : source_color, repeat_disable;
 #ifdef PK_HAS_DIFFUSE_RAMP
     uniform sampler2D in_tex_diffuse_ramp : source_color, repeat_disable, filter_nearest;
 #endif
@@ -21,14 +21,12 @@ vec4 pk_vert_diffuse(uint p_particle_id) {
 // Fragment shader code
 void pk_frag_diffuse(out vec4 r_albedo, FragSamplingParams p_params)
 {
-    #if !defined(PK_HAS_TRANSFORM_UVS)
-        vec4 tex_val_diffuse = texture(in_tex_diffuse, p_params.uv);
-    #else
-        vec4 tex_val_diffuse = textureGrad(in_tex_diffuse, p_params.uv, p_params.dUVdx, p_params.dUVdy);
-        if (p_params.transform_uv_rgb_only) {
-            tex_val_diffuse.a = texture(in_tex_diffuse, p_params.old_uv).a;
-        }
-    #endif
+    #ifdef PK_HAS_UV_DISTORTIONS
+		vec2 distortion = p_params.uv_distortions_1 * 0.1 + p_params.uv_distortions_2 * 0.01;
+        vec4 tex_val_diffuse = sample_distorted_texture_rgb_4f(in_tex_diffuse, p_params, distortion);
+	#else
+		vec4 tex_val_diffuse = sample_texture_rgb_4f(in_tex_diffuse, p_params);
+	#endif
 
     #ifdef PK_HAS_ATLAS_BLEND
         #if !defined(PK_HAS_TRANSFORM_UVS)

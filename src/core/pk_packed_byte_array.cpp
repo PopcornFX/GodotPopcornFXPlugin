@@ -17,11 +17,14 @@ bool PKPackedByteArray::resize_aligned(int64_t p_new_size, uint32_t p_align_size
 	return true;
 }
 
-void PKPackedByteArray::clear_slack_data(int64_t p_used_size) {
+void PKPackedByteArray::clear_slack_data(int64_t p_used_size, int64_t p_clear_size) {
 	p_used_size = MIN(p_used_size, size());
-	const int64_t slack = size() - p_used_size;
+	int64_t slack = size() - p_used_size;
 	if (slack == 0) {
 		return;
+	}
+	if (p_clear_size > 0) {
+		slack = MIN(slack, p_clear_size);
 	}
 	memset(ptrw() + p_used_size, 0, slack);
 }

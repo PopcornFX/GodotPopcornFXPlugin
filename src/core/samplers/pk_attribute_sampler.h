@@ -6,20 +6,26 @@
 
 #include "godot_cpp/classes/resource.hpp"
 
+#include "integration/pk_sdk.h"
 #include "pk_register_types.h"
-#include "scene/pk_emitter_2d.h"
-#include "scene/pk_emitter_3d.h"
-#include "scene/pk_emitter_control.h"
 
 namespace PopcornFX {
 class CResourceDescriptor;
+PK_FORWARD_DECLARE(ParticleSamplerDescriptor); // <pk_particles/include/ps_samplers.h>
 }
 
 namespace godot {
 
+class PKEmitter2D;
+class PKEmitter3D;
+class PKEmitterControl;
+template <typename Super>
+class PKEmitter;
+
 class PKAttributeSampler : public Resource {
 	GDCLASS(PKAttributeSampler, Resource);
-	friend class PKAttributeList;
+	template <typename>
+	friend class PKEmitter;
 
 public:
 	PKAttributeSampler() {
@@ -39,9 +45,9 @@ protected:
 	PParticleSamplerDescriptor desc;
 
 	Node *parent = nullptr;
-	PKEmitter3D *get_parent_3d() const { return cast_to<PKEmitter3D>(parent); }
-	PKEmitter2D *get_parent_2d() const { return cast_to<PKEmitter2D>(parent); }
-	PKEmitterControl *get_parent_control() const { return cast_to<PKEmitterControl>(parent); }
+	PKEmitter3D *get_parent_3d() const;
+	PKEmitter2D *get_parent_2d() const;
+	PKEmitterControl *get_parent_control() const;
 };
 
 } // namespace godot

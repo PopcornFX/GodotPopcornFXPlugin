@@ -192,11 +192,13 @@ def generate_vs_project(sources, env, num_jobs, build_dir, project_name="godot-p
     
         add_to_vs_project(env, sources, build_dir)
     
-        for header in glob_recursive("**/*.h"):
-            env.vs_incs.append(str(header))
+        # Paths must be relative to the project file location (build_dir), not to the SConstruct dir
+        for header_dir in ["src", "godot-cpp"]:
+            for header in glob_recursive("*.h", header_dir) + glob_recursive("*.hpp", header_dir):
+                env.vs_incs.append(os.path.relpath(str(header), build_dir))
 
-        for header in glob_recursive("**/*.hpp"):
-            env.vs_incs.append(str(header))
+        # Remove duplicates (headers already added by add_to_vs_project), keeping order
+        env.vs_incs = list(dict.fromkeys(os.path.normpath(p) for p in env.vs_incs))
     
         module_configs = ModuleConfigs()
     

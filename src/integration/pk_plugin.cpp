@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "pk_plugin.h"
 
+#include "godot_cpp/classes/gd_extension_manager.hpp"
 #include "godot_cpp/core/error_macros.hpp"
 #include "godot_cpp/core/memory.hpp"
 
@@ -74,6 +75,24 @@ PKBaker *PKPlugin::get_baker() const {
 }
 #endif //TOOLS_ENABLED
 
+String PKPlugin::get_addon_dir() const {
+	PK_SCOPEDLOCK(addon_dir_lock);
+	if (addon_dir.is_empty()) {
+		const PackedStringArray extensions = GDExtensionManager::get_singleton()->get_loaded_extensions();
+		for (int i = 0; i < extensions.size(); ++i) {
+			const String &extension = extensions[i];
+			if (extension.get_file() == "popcornfx.gdextension") {
+				addon_dir = extension.get_base_dir();
+				break;
+			}
+		}
+		if (addon_dir.is_empty()) {
+			WARN_PRINT("PopcornFX: The addon's location is unknown: popcornfx.gdextension isn't listed in the loaded extensions yet.");
+		}
+	}
+	return addon_dir;
+}
+
 PKScene *PKPlugin::get_scene_3d() const {
 	return scene_3d;
 }
@@ -121,23 +140,23 @@ void PKPlugin::shutdown() {
 	PK_SAFE_DELETE(scene_2d);
 }
 
-void PKPlugin::update_3d(float p_delta, const Transform3D &p_cam_view, const Projection &p_cam_proj) const {
+void PKPlugin::update_3d(float p_delta, const Transform3D &p_cam_view, const Projection &p_cam_proj, const Vector2i &p_view_dimensions, const Vector3 &p_view_velocity) const {
 	PKGD_ASSERT(launched_popcornfx == true);
 	PKGD_ASSERT(scene_3d != nullptr);
 
 	CFloat4x4 mat_wv = to_pk(p_cam_view);
 	CFloat4x4 mat_wvp = mat_wv * to_pk(p_cam_proj);
-	scene_3d->update(p_delta, mat_wv, mat_wvp);
+	scene_3d->update(p_delta, mat_wv, mat_wvp, CUint2(to_pk(p_view_dimensions)), to_pk(p_view_velocity));
 }
 
-void PKPlugin::update_2d(float p_delta, const Transform2D &p_cam_view) {
+void PKPlugin::update_2d(float p_delta, const Transform2D &p_cam_view, const Vector2i &p_view_dimensions, const Vector2 &p_view_velocity) {
 	PKGD_ASSERT(launched_popcornfx == true);
 	PKGD_ASSERT(scene_2d != nullptr);
 	Transform2D cam_view = p_cam_view;
 	cam_view.columns[2] /= get_project_settings()->unit_pixel_size();
 	CFloat4x4 mat_wv = to_pk(cam_view);
 	mat_wv.Translations().z() = 1'000'000; // Turn ViewAligned billboards to be flush with screen.
-	scene_2d->update(p_delta, mat_wv, mat_wv);
+	scene_2d->update(p_delta, mat_wv, mat_wv, CUint2(to_pk(p_view_dimensions)), CFloat3(to_pk(p_view_velocity), 0.0));
 }
 
 void PKPlugin::render_3d(RID p_scenario_id) const {

@@ -11,6 +11,7 @@
 #include "godot_cpp/classes/resource_loader.hpp"
 #include "godot_cpp/classes/shader_material.hpp"
 
+#include "integration/engine/pk_file_system_controller.h"
 #include "integration/engine/render/pk_renderer_cache.h"
 #include "integration/internal/pk_resource_handler_mesh.h"
 #include "integration/pk_plugin.h"
@@ -21,25 +22,28 @@
 
 using RS = RenderingServer;
 
+static String virtual_to_resource_path(const CString &p_pk_path) {
+	CString clean_path = p_pk_path;
+	CFilePath::Purify(clean_path);
+	return PKFileSystemController::get_default()->sanitize_path(clean_path, true);
+}
+
 static Ref<Texture2D> load_texture_pk(const CString &p_pk_path) {
 	if (p_pk_path.Empty()) {
 		return nullptr;
 	}
 
-	ResourceLoader *loader = ResourceLoader::get_singleton();
-	String path = p_pk_path.Data();
-	path = File::DefaultFileSystem()->VirtualToPhysical(p_pk_path, IFileSystem::Access_Read).Data();
-	return loader->load(path, "Texture2D");
+	return ResourceLoader::get_singleton()->load(virtual_to_resource_path(p_pk_path), "Texture2D");
 }
 
 static Ref<Mesh> load_mesh_pk(const CString &p_pk_path) {
 	if (p_pk_path.Empty()) {
 		return nullptr;
 	}
-	CString path = File::DefaultFileSystem()->VirtualToPhysical(p_pk_path, IFileSystem::Access_Read).Data();
+	const String path = virtual_to_resource_path(p_pk_path);
 
 	RenderingServer::get_singleton()->force_sync(); // Needed to avoid cyclic load errors.
-	Ref<godot::Resource> resource = ResourceLoader::get_singleton()->load(to_gd(path));
+	Ref<godot::Resource> resource = ResourceLoader::get_singleton()->load(path);
 	if (resource.is_null()) {
 		return nullptr;
 	}
@@ -295,6 +299,32 @@ void PKShaderMaterial::init_from_renderer(const CRendererDataBase &p_renderer, P
 		tex_alpha_mask_2_map = load_texture_pk(decl.GetPropertyValue_Path(BasicRendererProperties::SID_AlphaMasks_Mask2Map(), CString::EmptyString));
 	}
 
+	// UV Distortions
+	if (decl.IsFeatureEnabled(BasicRendererProperties::SID_UVDistortions())) {
+		set_variation_flag(VariationFlags::UV_DISTORTIONS);
+
+		uv_distortions_1_intensity = decl.GetPropertyValue_F1(BasicRendererProperties::SID_UVDistortions_Distortion1Intensity(), 1.0f);
+		uv_distortions_1_scale = to_gd(decl.GetPropertyValue_F2(BasicRendererProperties::SID_UVDistortions_Distortion1Scale(), CFloat2::ONE));
+		uv_distortions_1_rotation_speed = decl.GetPropertyValue_F1(BasicRendererProperties::SID_UVDistortions_Distortion1RotationSpeed(), 0.0f);
+		uv_distortions_1_translation_speed = to_gd(decl.GetPropertyValue_F2(BasicRendererProperties::SID_UVDistortions_Distortion1TranslationSpeed(), CFloat2::ZERO));
+
+		uv_distortions_2_intensity = decl.GetPropertyValue_F1(BasicRendererProperties::SID_UVDistortions_Distortion2Intensity(), 1.0f);
+		uv_distortions_2_scale = to_gd(decl.GetPropertyValue_F2(BasicRendererProperties::SID_UVDistortions_Distortion2Scale(), CFloat2::ONE));
+		uv_distortions_2_rotation_speed = decl.GetPropertyValue_F1(BasicRendererProperties::SID_UVDistortions_Distortion2RotationSpeed(), 0.0f);
+		uv_distortions_2_translation_speed = to_gd(decl.GetPropertyValue_F2(BasicRendererProperties::SID_UVDistortions_Distortion2TranslationSpeed(), CFloat2::ZERO));
+
+		tex_uv_distortions_1_map = load_texture_pk(decl.GetPropertyValue_Path(BasicRendererProperties::SID_UVDistortions_Distortion1Map(), CString::EmptyString));
+		tex_uv_distortions_2_map = load_texture_pk(decl.GetPropertyValue_Path(BasicRendererProperties::SID_UVDistortions_Distortion2Map(), CString::EmptyString));
+	}
+
+	// Dissolve
+	if (decl.IsFeatureEnabled(BasicRendererProperties::SID_Dissolve())) {
+		set_variation_flag(VariationFlags::DISSOLVE);
+
+		dissolve_softness = decl.GetPropertyValue_F1(BasicRendererProperties::SID_Dissolve_DissolveSoftness(), 0.0f);
+		tex_dissolve_map = load_texture_pk(decl.GetPropertyValue_Path(BasicRendererProperties::SID_Dissolve_DissolveMap(), CString::EmptyString));
+	}
+
 	// Soft particles
 	if (decl.IsFeatureEnabled(BasicRendererProperties::SID_SoftParticles())) {
 		set_variation_flag(VariationFlags::SOFT_PARTICLES);
@@ -383,12 +413,12 @@ void PKShaderMaterial::create_material_instance() {
 
 	// TODO: 4.8: clean this up, call set_include_path directly
 	if (shader->has_method("set_include_path")) {
-		shader->call("set_include_path", "res://addons/popcornfx/assets/materials/");
+		shader->call("set_include_path", PKPlugin::get_singleton()->get_addon_path("assets/materials/"));
 	} else {
 		// Godot <4.8 doesn't expose Shader::set_include_path to GDExtensions and Shader uses asset path as the include path when it has one
 		// Using set_path then clearing after loading the code breaks 2D particle material loading, but take_over_path might cause wrong reimports in the same situation.
 		// Tested using different feature sets in different emitters and saw no issues, but to monitor. - Arthur
-		shader->take_over_path("res://addons/popcornfx/assets/materials/");
+		shader->take_over_path(PKPlugin::get_singleton()->get_addon_path("assets/materials/"));
 	}
 	shader->set_code(shader_code);
 
@@ -460,6 +490,24 @@ void PKShaderMaterial::bind_material_properties(const PKRendererCache *p_rendere
 		material->set_shader_parameter("in_tex_alpha_mask_1_map", tex_alpha_mask_1_map);
 		material->set_shader_parameter("in_tex_alpha_mask_2_map", tex_alpha_mask_2_map);
 	}
+	if (has_variation_flag(VariationFlags::UV_DISTORTIONS)) {
+		material->set_shader_parameter("in_uv_distortions_1_intensity", uv_distortions_1_intensity);
+		material->set_shader_parameter("in_uv_distortions_1_scale", uv_distortions_1_scale);
+		material->set_shader_parameter("in_uv_distortions_1_rotation_speed", uv_distortions_1_rotation_speed);
+		material->set_shader_parameter("in_uv_distortions_1_translation_speed", uv_distortions_1_translation_speed);
+
+		material->set_shader_parameter("in_uv_distortions_2_intensity", uv_distortions_2_intensity);
+		material->set_shader_parameter("in_uv_distortions_2_scale", uv_distortions_2_scale);
+		material->set_shader_parameter("in_uv_distortions_2_rotation_speed", uv_distortions_2_rotation_speed);
+		material->set_shader_parameter("in_uv_distortions_2_translation_speed", uv_distortions_2_translation_speed);
+
+		material->set_shader_parameter("in_uv_distortions_1_map", tex_uv_distortions_1_map);
+		material->set_shader_parameter("in_uv_distortions_2_map", tex_uv_distortions_2_map);
+	}
+	if (has_variation_flag(VariationFlags::DISSOLVE)) {
+		material->set_shader_parameter("in_dissolve_softness", dissolve_softness);
+		material->set_shader_parameter("in_tex_dissolve_map", tex_dissolve_map);
+	}
 	if (has_variation_flag(VariationFlags::LIGHTING)) {
 		material->set_shader_parameter("in_roughness", roughness);
 		material->set_shader_parameter("in_metalness", metalness);
@@ -507,6 +555,15 @@ bool PKShaderMaterial::operator==(const PKShaderMaterial &p_other) const {
 			alpha_mask_2_scale == p_other.alpha_mask_2_scale &&
 			alpha_mask_2_rotation_speed == p_other.alpha_mask_2_rotation_speed &&
 			alpha_mask_2_translation_speed == p_other.alpha_mask_2_translation_speed &&
+			uv_distortions_1_intensity == p_other.uv_distortions_1_intensity &&
+			uv_distortions_1_scale == p_other.uv_distortions_1_scale &&
+			uv_distortions_1_rotation_speed == p_other.uv_distortions_1_rotation_speed &&
+			uv_distortions_1_translation_speed == p_other.uv_distortions_1_translation_speed &&
+			uv_distortions_2_intensity == p_other.uv_distortions_2_intensity &&
+			uv_distortions_2_scale == p_other.uv_distortions_2_scale &&
+			uv_distortions_2_rotation_speed == p_other.uv_distortions_2_rotation_speed &&
+			uv_distortions_2_translation_speed == p_other.uv_distortions_2_translation_speed &&
+			dissolve_softness == p_other.dissolve_softness &&
 			softness_distance == p_other.softness_distance &&
 			transform_uv_rgb_only == p_other.transform_uv_rgb_only &&
 			transform_uv_rotation_center == p_other.transform_uv_rotation_center &&
@@ -521,6 +578,9 @@ bool PKShaderMaterial::operator==(const PKShaderMaterial &p_other) const {
 			tex_alpha_remap == p_other.tex_alpha_remap &&
 			tex_alpha_mask_1_map == p_other.tex_alpha_mask_1_map &&
 			tex_alpha_mask_2_map == p_other.tex_alpha_mask_2_map &&
+			tex_uv_distortions_1_map == p_other.tex_uv_distortions_1_map &&
+			tex_uv_distortions_2_map == p_other.tex_uv_distortions_2_map &&
+			tex_dissolve_map == p_other.tex_dissolve_map &&
 			tex_motion_vectors == p_other.tex_motion_vectors &&
 			mesh == p_other.mesh;
 }
@@ -560,12 +620,13 @@ void PKShaderMaterial::set_variation_flag(VariationFlags p_flag) {
 
 String PKShaderMaterial::_get_shader_path() const {
 	// TODO: Hardcoded for now
+	const PKPlugin *plugin = PKPlugin::get_singleton();
 	switch (renderer_type) {
 		case Renderer_Ribbon:
-			return "res://addons/popcornfx/assets/materials/popcornfx_ribbon.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_ribbon.gdshader");
 		case Renderer_Mesh:
-			return "res://addons/popcornfx/assets/materials/popcornfx_mesh.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_mesh.gdshader");
 		default:
-			return "res://addons/popcornfx/assets/materials/popcornfx_billboard.gdshader";
+			return plugin->get_addon_path("assets/materials/popcornfx_billboard.gdshader");
 	}
 }

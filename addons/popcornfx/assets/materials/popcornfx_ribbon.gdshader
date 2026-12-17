@@ -24,9 +24,11 @@
 #include "includes/features/popcornfx_feature_alpha_remap.gdshaderinc"
 #include "includes/features/popcornfx_feature_atlas_billboard.gdshaderinc"
 #include "includes/features/popcornfx_feature_diffuse.gdshaderinc"
+#include "includes/features/popcornfx_feature_dissolve.gdshaderinc"
 #include "includes/features/popcornfx_feature_emissive.gdshaderinc"
 #include "includes/features/popcornfx_feature_lighting.gdshaderinc"
 #include "includes/features/popcornfx_feature_transform_uvs.gdshaderinc"
+#include "includes/features/popcornfx_feature_uv_distortions.gdshaderinc"
 
 #if defined(PK_IS_3D)
 	#include "includes/features/popcornfx_feature_soft_particles.gdshaderinc"
@@ -35,10 +37,6 @@
 #ifdef PK_BLEND_MASKED
 	uniform float in_mask_threshold;
 #endif
-
-uniform uint in_total_particle_count = 0;
-uniform uint in_vpp = 0;
-uniform uint in_tubes_planes_offset = 0;
 
 #ifdef PK_IS_2D
 	uniform float in_unit_pixel_size = 1.0;
@@ -49,52 +47,69 @@ uniform uint in_tubes_planes_offset = 0;
 	varying vec2 raw_uv;
 #endif
 
+uniform uint in_total_vertex_count = 0;
+uniform uint in_vpp = 0;
+uniform uint in_tubes_planes_offset = 0;
+
 void vertex() {
+	if (uint(VERTEX_ID) < in_total_vertex_count) { // Would prefer discard or return but both are unavailable
 #ifdef PK_IS_2D
-	VERTEX = VERTEX * in_unit_pixel_size;
-	VERTEX.y = -VERTEX.y;
-	uv2 = CUSTOM0.xy;
+		VERTEX = VERTEX * in_unit_pixel_size;
+		VERTEX.y = -VERTEX.y;
+		uv2 = CUSTOM0.xy;
 #endif
 
-	uint particle_id = 0u;
-	if (uint(VERTEX_ID) < in_tubes_planes_offset * 4u) {
-		particle_id = min(uint(VERTEX_ID / 4 + clamp(VERTEX_ID % 4 - 1, 0, 1)), in_total_particle_count - 1u);
-	}
-	else {
-		uint vpp_half = in_vpp / 2u - 1u;
-		particle_id = min(in_tubes_planes_offset + (uint(VERTEX_ID) - (in_tubes_planes_offset * 4u)) / in_vpp +
-						clamp(uint(VERTEX_ID) % in_vpp - vpp_half, 0, 1), in_total_particle_count - 1u);
-	}
+		uint particle_id = 0u;
+		if (uint(VERTEX_ID) < in_tubes_planes_offset * 4u) {
+			particle_id = min(uint(VERTEX_ID / 4 + clamp(VERTEX_ID % 4 - 1, 0, 1)), in_total_vertex_count - 1u);
+		}
+		else {
+			uint vpp_half = in_vpp / 2u - 1u;
+			particle_id = min(in_tubes_planes_offset + (uint(VERTEX_ID) - (in_tubes_planes_offset * 4u)) / in_vpp +
+							clamp(uint(VERTEX_ID) % in_vpp - vpp_half, 0u, 1u), in_total_vertex_count - 1u);
+		}
 
 #ifdef PK_HAS_ATLAS
-	#ifdef PK_IS_2D
+	#if defined(PK_IS_2D) && defined(PK_HAS_ATLAS_BLEND)
 		raw_uv = CUSTOM0.zw;
 	#else
 		raw_uv = CUSTOM0.xy;
 	#endif
 #endif
+	
+#ifdef PK_HAS_UV_DISTORTIONS
+		var_uv_distortions_animation_cursor_1 = pk_vert_uv_distortions_animation_cursor_1(particle_id);
+		var_uv_distortions_animation_cursor_2 = pk_vert_uv_distortions_animation_cursor_2(particle_id);
+#endif
 
 #ifdef PK_HAS_DIFFUSE
-	var_diffuse_color = pk_vert_diffuse(particle_id);
+		var_diffuse_color = pk_vert_diffuse(particle_id);
 #endif
 #ifdef PK_HAS_EMISSIVE
-	var_emissive_color = pk_vert_emissive(particle_id);
+		var_emissive_color = pk_vert_emissive(particle_id);
+#endif
+#ifdef PK_HAS_EMISSIVE_RAMP
+		var_emissive_ramp_v_axis = pk_vert_emissive_ramp_v_axis(particle_id);
 #endif
 #ifdef PK_HAS_ALPHA_REMAP
-	var_alpha_cursor = pk_vert_alpha_remap(particle_id);
+		var_alpha_cursor = pk_vert_alpha_remap(particle_id);
 #endif
 #ifdef PK_HAS_ALPHA_MASKS
-	var_alpha_mask_1_animation_cursor = pk_vert_alpha_masks_animation_cursor_1(particle_id);
-	var_alpha_mask_2_animation_cursor = pk_vert_alpha_masks_animation_cursor_2(particle_id);
+		var_alpha_mask_1_animation_cursor = pk_vert_alpha_masks_animation_cursor_1(particle_id);
+		var_alpha_mask_2_animation_cursor = pk_vert_alpha_masks_animation_cursor_2(particle_id);
 #endif
 #ifdef PK_HAS_ATLAS
-	var_texture_id = pk_vert_atlas(particle_id);
+		var_texture_id = pk_vert_atlas(particle_id);
 #endif
 #ifdef PK_HAS_TRANSFORM_UVS
-	var_uv_offset = pk_vert_transform_uvs_offset(particle_id);
-	var_uv_rotation = pk_vert_transform_uvs_rotation(particle_id);
-	var_uv_scale = pk_vert_transform_uvs_scale(particle_id);
+		var_uv_offset = pk_vert_transform_uvs_offset(particle_id);
+		var_uv_rotation = pk_vert_transform_uvs_rotation(particle_id);
+		var_uv_scale = pk_vert_transform_uvs_scale(particle_id);
 #endif
+#ifdef PK_HAS_DISSOLVE
+		var_dissolve_animation_cursor = pk_vert_dissolve(particle_id);
+#endif
+	}
 }
 
 void fragment() {
@@ -113,6 +128,9 @@ void fragment() {
 #endif
 
 	// Compute each rendering feature
+#ifdef PK_HAS_UV_DISTORTIONS
+	pk_frag_uv_distortions(params);
+#endif
 #ifdef PK_HAS_ALPHA_MASKS
 	pk_frag_alpha_masks(params);
 #endif
@@ -138,12 +156,21 @@ void fragment() {
 	#ifdef PK_HAS_ALPHA_MASKS
 		pk_frag_apply_final_alpha_masks(albedo, emission, params);
 	#endif
-#elif defined(PK_HAS_ALPHA_MASKS)
-	pk_frag_apply_final_alpha_masks(albedo, params);
+	#ifdef PK_HAS_EMISSIVE_RAMP
+		pk_frag_apply_emissive_ramp(emission);
+	#endif
+	#ifdef PK_HAS_DISSOLVE
+		pk_frag_dissolve(albedo, emission, params);
+	#endif
+#else
+	#ifdef PK_HAS_ALPHA_MASKS
+		pk_frag_apply_final_alpha_masks(albedo, params);
+	#endif
+	#ifdef PK_HAS_DISSOLVE
+		pk_frag_dissolve(albedo, params);
+	#endif
 #endif
-#if defined(PK_HAS_EMISSIVE) && defined(PK_HAS_EMISSIVE_RAMP)
-	pk_frag_apply_emissive_ramp(emission);
-#endif
+
 #ifdef PK_HAS_ANY_LIGHTING
 	vec3 normal_map = vec3(0.0);
 	vec3 rough_metal_specular = vec3(0.0);

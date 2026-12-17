@@ -12,6 +12,7 @@
 
 #include <pk_geometrics/include/ge_coordinate_frame.h>
 #include <pk_geometrics/include/ge_mesh_resource.h>
+#include <pk_particles/include/ps_effect.h> // SSpawnTransformsPack
 #include <pk_particles/include/ps_samplers_shape.h>
 
 namespace godot {
